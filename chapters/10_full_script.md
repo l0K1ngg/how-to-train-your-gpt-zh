@@ -12,7 +12,7 @@ python main.py
 
 训练完成后，它会把检查点保存到 `checkpoints/model.pt`，画出损失曲线，再用几个提示词生成示例文本。
 
-> 📌 **译注：**国内运行前记得先设置 `HF_ENDPOINT=https://hf-mirror.com`，否则下载 WikiText 数据集可能会失败。详见 [README](../README.md) 的「快速开始」。
+> 📌 **中文版注：**国内运行前记得先设置 `HF_ENDPOINT=https://hf-mirror.com`，否则下载 WikiText 数据集可能会失败。详见 [README](../README.md) 的「快速开始」。
 
 ---
 

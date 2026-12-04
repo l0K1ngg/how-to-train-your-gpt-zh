@@ -26,7 +26,7 @@ graph TD
     style M fill:#e65100,stroke:#bf360c,color:#ffffff
 ```
 
-> 📌 **译注：**例句意思是「猫在追老鼠，因为它饿了」。这里的「它」指猫。中文例子也一样，比如「小明没赶上车，因为他起晚了」，模型要弄清「他」是谁。
+> 📌 **中文版注：**例句意思是「猫在追老鼠，因为它饿了」。这里的「它」指猫。中文例子也一样，比如「小明没赶上车，因为他起晚了」，模型要弄清「他」是谁。
 
 ---
 
@@ -346,7 +346,7 @@ attn_weights = [[1.0,  0.0,  0.0,  0.0,  0.0],  # 第 0 行：权重全在自己
 
 这种平方级的增长，是 Transformer 模型**最根本的瓶颈**。
 
-> 📌 **译注：**表里模型对应的上下文长度是原作者举例用的，和各模型的实际上下文长度不完全一致（比如 GPT-4 Turbo 实际是 128K）。内存一列只是「完整存下一个注意力矩阵」的估算，实际推理用 Flash Attention 等技术时并不会真的存下整个矩阵。
+> 📌 **中文版注：**表里模型对应的上下文长度是原作者举例用的，和各模型的实际上下文长度不完全一致（比如 GPT-4 Turbo 实际是 128K）。内存一列只是「完整存下一个注意力矩阵」的估算，实际推理用 Flash Attention 等技术时并不会真的存下整个矩阵。
 
 ### 解决办法
 
@@ -600,7 +600,7 @@ def create_causal_mask(seq_len: int, device: torch.device) -> torch.Tensor:
     return mask.view(1, 1, seq_len, seq_len)
 ```
 
-> 📌 **译注：**原文第 7 步注释里的形状写成了 `[batch, heads, seq, head_dim] @ [batch, heads, seq, head_dim]`，实际左边的注意力权重是 `[batch, heads, seq, seq]`，这里已按实际形状改正。
+> 📌 **中文版注：**原文第 7 步注释里的形状写成了 `[batch, heads, seq, head_dim] @ [batch, heads, seq, head_dim]`，实际左边的注意力权重是 `[batch, heads, seq, seq]`，这里已按实际形状改正。
 
 ---
 

@@ -1,21 +1,12 @@
-# Embeddings: Giving Numbers Meaning
+# 词嵌入：让数字有意思
 
-## What is it
+## 它是什么
 
-An embedding is a list of numbers that captures the meaning of
-a word.
+嵌入（embedding）是一串数字，用来表示一个词的意思。
 
-After tokenization every word is just a number. *Cat* is 9246.
-*Dog* is 4821. These numbers are just labels. The number 9246
-means nothing by itself. The model cannot learn from a number
-like 9246 because 9246 is not closer to 4821 than it is to 279.
-They are just arbitrary IDs.
+分词之后，每个词都只是一个编号。*cat*（猫）是 9246，*dog*（狗）是 4821。这些编号只是标签，9246 本身没有任何意义。模型没法从 9246 这样的数字里学东西，因为 9246 离 4821 并不比离 279 更近，它们只是随手分配的 ID。
 
-An embedding turns that number into a vector. A vector is just
-a list of decimal numbers. For GPT-2 each word becomes a list of
-768 numbers. These numbers are not arbitrary. Words with similar
-meanings get similar lists. Words with different meanings get
-different lists.
+嵌入把这个编号变成一个向量。向量就是一串小数。GPT-2 里每个词变成 768 个数。这些数不是随便定的：意思相近的词，数字串也相近；意思不同的词，数字串也不同。
 
 ```
 Token ID 9246 ("cat") → [0.023, -0.451, 0.789, ..., -0.102]  (768 numbers)
@@ -23,16 +14,15 @@ Token ID 4821 ("dog")  → [0.019, -0.443, 0.795, ..., -0.098]  (very similar!)
 Token ID 279  ("the")  → [0.891, 0.112, -0.334, ..., 0.567]   (very different!)
 ```
 
-The key idea is that *cat* and *dog* are near each other in this
-number space because they are both animals. *The* is far away
-because it is a function word with a completely different role.
+（cat 和 dog 的向量非常接近，the 的则差得很远。）
 
-## Where is it used
+核心想法是：*cat* 和 *dog* 都是动物，所以在这个数字空间里离得近；*the* 是虚词，作用完全不同，所以离得远。
 
-The embedding layer sits right after the tokenizer and right
-before the attention layers. It is the bridge between the
-tokenizer's integer output and the transformer's floating point
-input.
+> 📌 **中文版注：** 这里和下文的 token 编号是示意用的，不是 GPT-2 的真实编号，前后也不一致（下文 cat 又成了 3797）。按真实的 GPT-2 分词器，"The cat" 切出来是 [464, 3797]，其中 3797 是带前导空格的 " cat"。可以在 [02_tokenization.ipynb](../notebooks/02_tokenization.ipynb) 里自己查。
+
+## 用在哪里
+
+嵌入层紧跟在分词器后面、注意力层前面，是分词器输出的整数和 Transformer 需要的浮点数之间的桥梁。
 
 ```
 Raw text: "The cat"
@@ -44,23 +34,15 @@ Embedding layer: two vectors of 768 numbers each
 Transformer blocks
 ```
 
-Every modern language model has an embedding layer. It is the
-very first learned component in the entire pipeline.
+（原始文本 → 分词器得到编号 → 嵌入层变成两个 768 维向量 → Transformer 块。）
 
-## Why we need it
+所有现代语言模型都有嵌入层，它是整条流水线里第一个需要学习的组件。
 
-Without embeddings the model would be trying to do math on token
-IDs. Imagine adding two words together. The token for *king* is
-9246. The token for *queen* is 9247. If we added them we would get
-18493. That number means nothing. It does not correspond to a
-meaningful word. The model cannot learn from token IDs.
+## 为什么需要它
 
-With embeddings the model works with continuous vectors. The
-vector for *king* is something like [0.3, -0.5, 0.8, ...]. The
-vector for *queen* is [0.2, -0.6, 0.7, ...]. These are close but
-not identical. The model can compute *king* minus *man* plus
-*woman* and get something very close to the vector for *queen*.
-This is called the embedding arithmetic property.
+没有嵌入，模型就得直接拿 token 编号做数学。想象把两个词加起来：*king*（国王）的编号是 9246，*queen*（女王）是 9247，加起来是 18493。这个数没有意义，也不对应任何有意义的词。模型没法从编号里学东西。
+
+有了嵌入，模型处理的是连续的向量。*king* 的向量大概是 [0.3, -0.5, 0.8, ...]，*queen* 是 [0.2, -0.6, 0.7, ...]，接近但不相同。模型可以算 *king* 减 *man*（男人）加 *woman*（女人），得到一个非常接近 *queen* 的向量。这叫嵌入的算术性质。
 
 ```
 embedding(king)  ≈ [0.30, -0.50, 0.80]
@@ -71,66 +53,44 @@ embedding(queen) ≈ [0.27, -0.60, 0.75]
 king - man + woman = [0.27, -0.60, 0.75] ≈ queen!
 ```
 
-This was not programmed by a human. The model discovered that
-changing the gender of a word is like moving in a straight line
-through the embedding space. It learned this entirely from
-reading millions of sentences where *king* and *queen* appeared
-in similar contexts but with different pronouns.
+> 📌 **中文版注：** 这个算例的第三维算错了：0.80 − (−0.30) + 0.70 = 1.80，不是 0.75。前两维是对的。数字是编的，意思到了就行，但如果你动手验算会对不上。中文里常举的例子是「北京 − 中国 + 日本 ≈ 东京」，用现成的中文词向量（比如腾讯 AI Lab 2018 年公开的中文词向量）就能试出来。
 
-## When was it invented
+这不是人编进去的。模型自己发现了：改变一个词的性别，就像在嵌入空间里沿一条直线移动。它完全是从读几百万个句子里学到的，在那些句子里 *king* 和 *queen* 出现的上下文相似，只是搭配的代词不同。
 
-The idea of word embeddings is old. A technique called Word2Vec
-was published by Google in 2013. It was the first to show that
-word vectors could capture meaning relationships. The embedding
-layer in transformers is a direct descendant of Word2Vec. The
-difference is that Word2Vec embeddings were precomputed and
-frozen. Transformer embeddings are learned from scratch during
-training. They adapt to the specific task the model is learning.
+> 📌 **中文版注：** 「国王 − 男人 + 女人 ≈ 女王」这个著名结果来自 word2vec 这类专门训练的词向量。在 GPT 这类大模型的输入嵌入层里，这种整齐的线性关系通常没那么明显，因为大模型的「意思」更多是在后面的层里结合上下文算出来的。
 
-## How it works: a giant lookup table
+## 什么时候发明的
 
-Think of the embedding layer as a table with 50257 rows. Each row
-has 768 columns. Row zero is the vector for token zero. Row one
-is the vector for token one. Row 3797 is the vector for the word
-*cat*. The forward pass of the embedding layer is just looking up
-rows in this table.
+词嵌入的想法由来已久。2013 年 Google 发表了 Word2Vec，它第一个展示了词向量能捕捉意思上的关系。Transformer 里的嵌入层是 Word2Vec 的直系后代，区别在于 Word2Vec 的嵌入是预先算好、固定不变的，而 Transformer 的嵌入是在训练中从零学出来的，会适应模型正在学的具体任务。
+
+> 📌 **中文版注：** 更早的源头是 Bengio 等人 2003 年的神经网络语言模型论文，那里已经有了「每个词一个可学习向量」的嵌入层，而且是和模型一起训练的，跟今天的 Transformer 做法一样。Word2Vec 的贡献是把它做得又快又好，并让「词向量能做类比」广为人知。
+
+## 怎么运作：一张巨大的查找表
+
+把嵌入层想成一张有 50257 行的表，每行 768 列。第 0 行是 0 号 token 的向量，第 1 行是 1 号 token 的向量，第 3797 行是 *cat* 的向量。嵌入层的前向传播就是在这张表里查行。
 
 ```python
-# Given token IDs: [1169, 3797]
-# Look up row 1169 → vector for "The"  (768 numbers)
-# Look up row 3797 → vector for "cat"  (768 numbers)
-# Return both vectors
+# 给定 token 编号：[1169, 3797]
+# 查第 1169 行 → "The" 的向量（768 个数）
+# 查第 3797 行 → "cat" 的向量（768 个数）
+# 返回这两个向量
 ```
 
-That is the entire forward pass of the embedding layer. No
-multiplication. No activation function. Just a table lookup.
+嵌入层的前向传播就这么多：没有乘法，没有激活函数，只是查表。
 
-### How the table is built
+### 这张表是怎么建起来的
 
-The table starts completely random. Every row is filled with
-numbers drawn from a normal distribution with mean 0 and standard
-deviation 0.02. At this point *cat* and *dog* are as close to
-each other as *cat* and *democracy*. Everything is random noise.
+表一开始完全是随机的，每一行都填着从均值 0、标准差 0.02 的正态分布里抽出的数。这时候 *cat* 和 *dog* 的距离，跟 *cat* 和 *democracy*（民主）一样近，全是随机噪声。
 
-Then training begins. The model reads a sentence like *The cat
-sat on the mat*. It predicts that *mat* should come next. If it
-predicts wrong the loss is high. Backpropagation sends a tiny
-signal back through the entire model including the embedding
-table. That signal says:
+然后开始训练。模型读到 *The cat sat on the mat* 这样的句子，要预测下一个是 *mat*。猜错了，loss 就高。反向传播把一个微小的信号送回整个模型，包括嵌入表。这个信号说的是：
 
-"The vector for *cat* should be nudged slightly toward the
-direction that helps predict *mat* next time."
+「*cat* 的向量应该稍微往某个方向挪一点，这样下次更容易预测出 *mat*。」
 
-After millions of training steps the table transforms. Words that
-appear in similar contexts get pushed toward similar positions.
-The vector for *cat* moves close to *dog* and *pet* and *feline*.
-The vector for *car* moves close to *vehicle* and *drive* and
-*road*. The space organizes itself into neighborhoods of meaning.
+经过几百万步训练，这张表变了样。出现在相似上下文里的词，被推向相近的位置。*cat* 的向量靠近 *dog*、*pet*（宠物）和 *feline*（猫科）；*car*（汽车）的向量靠近 *vehicle*（车辆）、*drive*（驾驶）和 *road*（道路）。整个空间自己组织成了一个个意思相近的「街区」。
 
-### What the neighborhoods look like
+### 这些街区长什么样
 
-After training the 768 dimensional space has natural structure.
-Some directions in this space correspond to real world concepts.
+训练之后，768 维的空间有了自然的结构，空间里的某些方向对应着现实世界的概念。
 
 ```
 Direction 1 (dimensions 0 through 63):    Living vs non living
@@ -140,24 +100,25 @@ Direction 4 (dimensions 192 through 255):  Formal vs casual
 ... and so on through all 768 dimensions
 ```
 
-These directions were never programmed. They emerged naturally
-because the model found it useful to organize words this way. When
-the model needs to know if something is alive or not it looks at
-a specific set of dimensions in the embedding vector.
+（方向 1：第 0~63 维，有生命 vs 无生命；方向 2：第 64~127 维，大 vs 小；方向 3：第 128~191 维，正面 vs 负面；方向 4：第 192~255 维，正式 vs 随意；依此类推。）
 
-## A tiny code example
+这些方向从来没人编程设定，是自然浮现出来的，因为模型发现这样组织词语很有用。模型需要判断某个东西有没有生命时，就看嵌入向量里特定的一组维度。
+
+> 📌 **中文版注：** 这张表是为了好懂的比喻，别当真。实际训练出来的嵌入里，「有无生命」这类概念对应的是空间中的某个**方向**（很多维度的组合），不会整整齐齐地落在第 0~63 维这样的连续区间里，也不会每 64 维一个概念。原因很简单：训练对维度的编号没有任何偏好，把所有维度打乱顺序，模型效果完全一样。
+
+## 一个小代码示例
 
 ```python
 import torch
 import torch.nn as nn
 
-# Create a tiny embedding table
-vocab_size = 1000   # 1000 unique tokens
-d_model = 4         # 4 dimensional vectors (small for the example)
+# 建一张很小的嵌入表
+vocab_size = 1000   # 1000 个不同的 token
+d_model = 4         # 4 维向量（举例用，所以很小）
 
 embedding = nn.Embedding(vocab_size, d_model)
 
-# Look up some token IDs
+# 查几个 token 编号
 token_ids = torch.tensor([[12, 45, 678]])
 vectors = embedding(token_ids)
 
@@ -174,7 +135,7 @@ print("capture meaning. Words with similar meanings will have")
 print("similar vectors.")
 ```
 
-Running this code you will see something like:
+运行后你会看到类似这样的输出：
 
 ```
 Token IDs: tensor([[ 12,  45, 678]])
@@ -185,51 +146,41 @@ Vector for token 45:  [-1.231, 0.789, 0.023, -0.441]
 Vector for token 678: [0.892, -0.334, 0.671, -0.128]
 ```
 
-These vectors are random right now. They have no meaning. After
-training on billions of sentences token 12 and token 45 will be
-near each other if they appear in similar contexts or far apart
-if they do not.
+这些向量现在是随机的，没有意义。在几十亿个句子上训练之后，如果 12 号和 45 号 token 出现在相似的上下文里，它们就会靠近，否则就会离得远。
 
-## The size of the embedding table
+> 📌 **中文版注：** `nn.Embedding` 默认用标准正态分布（标准差 1）初始化，所以这里打印出来的数有 -1.231 这么大，跟上文说的「标准差 0.02」不矛盾：0.02 是本仓库 `main.py` 里 `_init_weights` 手动重新初始化的结果，GPT-2 也是这么做的。
 
-The embedding table is often the largest component in the model
-in terms of parameter count.
+## 嵌入表有多大
+
+按参数量算，嵌入表往往是模型里最大的组件。
 
 ```
 GPT-2 Small:  50257 words × 768 dims  = 38.6 million numbers
 GPT-3:        50257 words × 12288 dims = 617 million numbers
 ```
 
-This is why weight tying is important. The output layer also needs
-a matrix of the same size to project back from hidden states to
-vocabulary predictions. Instead of storing two giant matrices we
-share one. The embedding table is used for both input and output.
+（GPT-2 Small：50257 × 768 ≈ 3860 万个数；GPT-3：50257 × 12288 ≈ 6.17 亿个数。）
 
-## Embeddings for punctuation and special characters
+> 📌 **中文版注：** 「最大的组件」只对小模型成立。GPT-3 的 6.17 亿听着多，但只占 1750 亿总参数的 0.35%。反过来，词表越大、模型越小，嵌入占比越高：Qwen2.5-0.5B 的词表约 15 万、d_model 896，光嵌入就有约 1.36 亿参数，超过总量的四分之一，所以它的小尺寸版本做了权重共享。中文版新增章节里自己训的 8000 词表分词器，嵌入只有 8000 × 256 ≈ 200 万。
 
-Every token gets an embedding. Even punctuation and special
-symbols. The period gets an embedding. The comma gets an
-embedding. The end of text marker gets an embedding.
+这就是为什么权重共享很重要。输出层也需要一个同样大小的矩阵，把隐藏状态投影回词表上的预测。与其存两个巨大的矩阵，不如共用一个：同一张嵌入表，输入输出都用它。
 
-These embeddings are just as important as word embeddings. The
-model learns that the embedding for a period is followed by the
-embedding for a capitalized word. It learns that the embedding
-for a question mark is followed by the embedding for an answer.
-The structure of language lives in these small token embeddings
-as much as it lives in the word embeddings.
+## 标点和特殊字符的嵌入
 
-## What you need to remember
+每个 token 都有嵌入，标点和特殊符号也不例外。句号有嵌入，逗号有嵌入，文本结束标记也有嵌入。
 
-An embedding is a list of numbers that represents a word's
-meaning. Words with similar meanings have similar lists. Words
-with different meanings have different lists.
+这些嵌入和词的嵌入一样重要。模型会学到句号后面跟的是首字母大写的词，问号后面跟的是回答。语言的结构既藏在词的嵌入里，也同样藏在这些小小的符号嵌入里。
 
-The embedding table starts random. Training moves words around
-based on the contexts they appear in. After enough training the
-space organizes itself. King minus man plus woman equals queen.
-This was not programmed. The model discovered it.
+> 📌 **中文版注：** 中文的全角标点（，。？！）在 GPT-2 分词器里通常要拆成好几个字节级 token，而在中文分词器里一般各自就是一个 token。这也是中文分词器省 token 的原因之一。
 
-The embedding layer is just a lookup table. No math inside. Give
-it a token ID and it returns a vector. That vector is the word's
-coordinates in meaning space. Everything the model knows about a
-word is packed into those 768 numbers.
+## 需要记住的
+
+嵌入是表示一个词的意思的一串数字。意思相近的词，数字串也相近；意思不同的词，数字串也不同。
+
+嵌入表一开始是随机的。训练根据词出现的上下文把它们挪来挪去，训练够了，空间就自己组织起来。国王减男人加女人等于女王，这不是编程写进去的，是模型自己发现的。
+
+嵌入层就是一张查找表，里面没有数学运算。给它一个 token 编号，它还你一个向量。这个向量就是这个词在「意思空间」里的坐标。模型对一个词的全部了解，都压缩在这 768 个数里。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

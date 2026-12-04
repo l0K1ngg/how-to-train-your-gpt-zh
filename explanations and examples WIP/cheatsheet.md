@@ -15,12 +15,14 @@
 | LLaMA 13B | 40 | 5120 | 40 | 128 | 13B |
 | LLaMA 70B | 80 | 8192 | 64 | 128 | 70B |
 
-> 📌 **译注：** 补两个国内常用的开源模型做对照（数据来自各自 Hugging Face 上的 config.json）：
+> 📌 **中文版注：** 补两个国内常用的开源模型做对照（数据来自各自 Hugging Face 上的 config.json）：
 >
 > | 模型 | 层数 | d_model | 查询头数 / KV 头数 | 每头维度 | 参数量 |
 > |---|---|---|---|---|---|
 > | Qwen2.5-0.5B | 24 | 896 | 14 / 2 | 64 | 0.5B |
 > | Qwen2.5-7B | 28 | 3584 | 28 / 4 | 128 | 7B |
+>
+> 另外，GPT-3 论文表 2.1 里 1.3B 那一档写的是 24 个头、每头 128 维，和上表的 32 头、64 维不一样，以论文为准。
 >
 > 「KV 头数」比查询头数少，用的是分组查询注意力（GQA），LLaMA 2 70B 也是这样（64 个查询头、8 个 KV 头）。表里的 Tiny 是 17.1M，这是用 GPT-2 那 5 万词表算的；换成[中文版新增章节](../chinese/README.md)里 8000 词表的中文分词器，同样的结构只有约 620 万参数，省下的几乎全是词嵌入。
 
@@ -42,7 +44,7 @@ LM Head:          0 (weight tied with embedding)
 152M total = 38.6M (embedding) + 113.3M (12 blocks) + 768 (norm)
 ```
 
-> 📌 **译注：** 这里算出 152M，比 GPT-2 Small 官方的 124M 多，是因为 SwiGLU 有三个矩阵（3 × d × 4d），原版 GPT-2 的前馈层只有两个（2 × d × 4d）。每层多出 4 × 768² ≈ 2.4M，12 层就多了约 28M。
+> 📌 **中文版注：** 这里算出 152M，比 GPT-2 Small 官方的 124M 多，是因为 SwiGLU 有三个矩阵（3 × d × 4d），原版 GPT-2 的前馈层只有两个（2 × d × 4d）。每层多出 4 × 768² ≈ 2.4M，12 层就多了约 28M。
 
 ## 训练超参数
 
@@ -58,7 +60,7 @@ LM Head:          0 (weight tied with embedding)
 | 梯度裁剪 | 1.0 | 0.5 到 2.0 | 1.0 是标准做法 |
 | Dropout | 0.1 | 0.0 到 0.3 | 越高正则化越强 |
 
-> 📌 **译注：** LLaMA 论文里用的 epsilon 是 1e-5，不是 1e-8（详见 [AdamW 专题](adamw.md)的译注）。
+> 📌 **中文版注：** LLaMA 论文里用的 epsilon 是 1e-5，不是 1e-8（详见 [AdamW 专题](adamw.md)的中文版注）。
 
 ## 采样参数
 
@@ -125,7 +127,7 @@ For random model: loss ≈ ln(vocab_size) = ln(50257) ≈ 10.82
 ```
 （随机初始化的模型，loss 约等于 ln(词表大小)。）
 
-> 📌 **译注：** 这个起点随词表变。用中文版的 8000 词表分词器，起始 loss 是 ln(8000) ≈ 8.99；Qwen2.5 的约 15 万词表则是 ln(151665) ≈ 11.93。不同分词器的 loss 不能直接比大小。
+> 📌 **中文版注：** 这个起点随词表变。用中文版的 8000 词表分词器，起始 loss 是 ln(8000) ≈ 8.99；Qwen2.5 的约 15 万词表则是 ln(151665) ≈ 11.93。不同分词器的 loss 不能直接比大小。
 
 ### AdamW 更新
 ```
@@ -169,7 +171,7 @@ if total_norm > max_norm:
 训练总显存 ≈ 2×权重 + 2×优化器 + 梯度 + 激活值。
 权重用 bfloat16 时：完整训练约每个参数 8 字节。
 
-> 📌 **译注：** 原文这几处数字对不上。按它自己的算法，bf16 权重 2 字节 + 两份 float32 优化器状态 8 字节 + float32 梯度 4 字节，已经是每参数 14 字节，再加上混合精度通常保留的 float32 主权重 4 字节，常见的估法是每参数 16 字节左右（不含激活值）。所以表里的「合计」只算了权重和优化器，没算梯度，7B 模型完整训练实际要 100 GB 以上。这也是为什么普通人微调 7B 模型基本都用 LoRA 或 QLoRA。
+> 📌 **中文版注：** 原文这几处数字对不上。按它自己的算法，bf16 权重 2 字节 + 两份 float32 优化器状态 8 字节 + float32 梯度 4 字节，已经是每参数 14 字节，再加上混合精度通常保留的 float32 主权重 4 字节，常见的估法是每参数 16 字节左右（不含激活值）。所以表里的「合计」只算了权重和优化器，没算梯度，7B 模型完整训练实际要 100 GB 以上。这也是为什么普通人微调 7B 模型基本都用 LoRA 或 QLoRA。
 
 ## 张量形状约定
 
@@ -210,7 +212,7 @@ if total_norm > max_norm:
 | 1.5 | 很好，接近可用水平 |
 | <1.0 | 过拟合或者在背数据（小数据集上） |
 
-> 📌 **译注：** 这张表是按 GPT-2 分词器、英文数据给的经验值。换成中文分词器后，一个 token 平均装的字数不同，同样的 loss 对应的水平也不同，只能当大致参考。
+> 📌 **中文版注：** 这张表是按 GPT-2 分词器、英文数据给的经验值。换成中文分词器后，一个 token 平均装的字数不同，同样的 loss 对应的水平也不同，只能当大致参考。
 
 ## 数据集规模
 
@@ -221,7 +223,7 @@ if total_norm > max_norm:
 | C4 | 364M | 156B | 305 GB |
 | The Pile | : | 825B | 825 GB |
 
-> 📌 **译注：** 中文数据可以从这些开始：[中文维基（pleisto/wikipedia-cn-20230720-filtered）](https://huggingface.co/datasets/pleisto/wikipedia-cn-20230720-filtered)，中文版新增章节用的就是它，约 25 万篇，几百 MB，适合练手；更大的有智源的 [WuDaoCorpora](https://data.baai.ac.cn/)、[SkyPile-150B](https://huggingface.co/datasets/Skywork/SkyPile-150B) 等。国内下载 Hugging Face 数据集记得先设 `HF_ENDPOINT=https://hf-mirror.com`。
+> 📌 **中文版注：** 中文数据可以从这些开始：[中文维基（pleisto/wikipedia-cn-20230720-filtered）](https://huggingface.co/datasets/pleisto/wikipedia-cn-20230720-filtered)，中文版新增章节用的就是它，约 25 万篇，几百 MB，适合练手；更大的有智源的 [WuDaoCorpora](https://data.baai.ac.cn/)、[SkyPile-150B](https://huggingface.co/datasets/Skywork/SkyPile-150B) 等。国内下载 Hugging Face 数据集记得先设 `HF_ENDPOINT=https://hf-mirror.com`。
 
 ## 常见报错
 
@@ -233,7 +235,7 @@ if total_norm > max_norm:
 | `size mismatch` | 形状错了。检查 batch/seq/head 各个维度，reshape/permute 最容易出错 |
 | `weights_only load failed` | PyTorch 2.6 起，加载带自定义类的检查点要传 `weights_only=False` |
 
-> 📌 **译注：** 国内常见的还有两个：`pip install torch` 很慢或超时，换清华源 `-i https://pypi.tuna.tsinghua.edu.cn/simple`（CUDA 版 torch 仍需按 PyTorch 官网给的命令装）；`from_pretrained` 或 `load_dataset` 连不上 huggingface.co，设 `HF_ENDPOINT=https://hf-mirror.com`。
+> 📌 **中文版注：** 国内常见的还有两个：`pip install torch` 很慢或超时，换清华源 `-i https://pypi.tuna.tsinghua.edu.cn/simple`（CUDA 版 torch 仍需按 PyTorch 官网给的命令装）；`from_pretrained` 或 `load_dataset` 连不上 huggingface.co，设 `HF_ENDPOINT=https://hf-mirror.com`。
 
 ## 仓库里的关键文件
 
@@ -258,7 +260,7 @@ if total_norm > max_norm:
 - `fine-tuning/`：7 篇微调讲解和 LoRA notebook。
 - `explanations and examples WIP/`：专题讲解。attention.md 最受欢迎，有完整算例；the_complete_story.md 把所有内容串起来；a_tokens_journey.md 跟着一句话走完全程。
 
-> 📌 **译注：** 这个目录树是原作者早先写的，专题现在有 28 篇。中文改编版另外新增了 `chinese/`（用中文语料训练分词器和模型）和 `notebooks/modelscope_train_zh.ipynb`（国内免费 GPU 一键运行），见仓库首页。
+> 📌 **中文版注：** 这个目录树是原作者早先写的，专题现在有 28 篇。中文改编版另外新增了 `chinese/`（用中文语料训练分词器和模型）和 `notebooks/modelscope_train_zh.ipynb`（国内免费 GPU 一键运行），见仓库首页。
 
 ---
 

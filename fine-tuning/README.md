@@ -18,7 +18,7 @@
 
 [`notebooks/lora_finetune.ipynb`](notebooks/lora_finetune.ipynb)：一个能直接运行的 notebook，用 LoRA 在一个玩具级指令数据集上微调小模型，一张消费级显卡就能跑。
 
-> 📌 **译注：**notebook 里的注释暂时保留英文原文。
+> 📌 **中文版注：**notebook 里的注释暂时保留英文原文。
 
 ## 阅读顺序
 

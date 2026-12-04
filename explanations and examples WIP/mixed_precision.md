@@ -21,7 +21,7 @@ with torch.amp.autocast('cuda', enabled=True):
 loss.backward()
 ```
 
-> 📌 **译注：** 这里有个容易踩的坑：`torch.amp.autocast('cuda')` 不写 `dtype` 时，默认用的是 **float16**，不是 bfloat16。要用 bfloat16 必须显式写 `torch.amp.autocast('cuda', dtype=torch.bfloat16)`。本仓库 `main.py` 的训练循环里就没写 dtype，所以在 NVIDIA 显卡上实际跑的是 float16，这也正是它需要配一个 `GradScaler` 的原因（见下文）。
+> 📌 **中文版注：** 这里有个容易踩的坑：`torch.amp.autocast('cuda')` 不写 `dtype` 时，默认用的是 **float16**，不是 bfloat16。要用 bfloat16 必须显式写 `torch.amp.autocast('cuda', dtype=torch.bfloat16)`。本仓库 `main.py` 的训练循环里就没写 dtype，所以在 NVIDIA 显卡上实际跑的是 float16，这也正是它需要配一个 `GradScaler` 的原因（见下文）。
 
 不用混合精度，训练一个大语言模型要多花一倍时间、多占一倍显存。用了它，同样的硬件能训更大的模型。
 
@@ -35,13 +35,13 @@ loss.backward()
 
 bfloat16 的解法是保持和 float32 一样的范围，两者能表示的最大值都约为 3.4 × 10³⁸。bfloat16 不会溢出，只是在这个范围内精度低一些。对神经网络训练来说，这个取舍正合适：中间值需要大范围，但每个激活值用不着七位有效数字。
 
-> 📌 **译注：** 「不会溢出」说得太绝对了。bfloat16 的上限和 float32 一样，超过 3.4 × 10³⁸ 照样变 inf，只是训练中几乎碰不到这么大的数，实际上可以当作不会溢出。
+> 📌 **中文版注：** 「不会溢出」说得太绝对了。bfloat16 的上限和 float32 一样，超过 3.4 × 10³⁸ 照样变 inf，只是训练中几乎碰不到这么大的数，实际上可以当作不会溢出。
 
 ## 什么时候发明的
 
 bfloat16 是 Google 在 2017 年左右为自家 TPU 设计的（b 就是 Google Brain 的 Brain），从一开始就是为神经网络训练量身定做的。NVIDIA 在 2020 年的 A100 上开始支持它。现在主流 GPU 都原生支持 bfloat16，用 bfloat16 做混合精度训练已经是线上语言模型训练的默认做法。
 
-> 📌 **译注：** 「主流 GPU 都支持」要打个折扣。只有计算能力 8.0 及以上（Ampere 架构起，比如 A100、A10、RTX 30/40 系列）才原生支持 bfloat16。很多人在用的 RTX 20 系列、V100，以及 Colab 和 Kaggle 免费的 T4 都不支持，这些卡上只能用 float16 + GradScaler。本仓库[国内免费 GPU 一键运行](../notebooks/modelscope_train_zh.ipynb)用的魔搭免费实例，分配到的卡型以页面显示为准，可以用下面的代码自己查。
+> 📌 **中文版注：** 「主流 GPU 都支持」要打个折扣。只有计算能力 8.0 及以上（Ampere 架构起，比如 A100、A10、RTX 30/40 系列）才原生支持 bfloat16。很多人在用的 RTX 20 系列、V100，以及 Colab 和 Kaggle 免费的 T4 都不支持，这些卡上只能用 float16 + GradScaler。本仓库[国内免费 GPU 一键运行](../notebooks/modelscope_train_zh.ipynb)用的魔搭免费实例，分配到的卡型以页面显示为准，可以用下面的代码自己查。
 
 ## 三种数字格式对比
 
@@ -78,7 +78,7 @@ Float16:    16 bits total
 
 float16 精度比 bfloat16 高，但范围很差，长时间训练时容易溢出，bfloat16 不会。这就是 bfloat16 胜出的原因。
 
-> 📌 **译注：** 一个直观的例子：在 bfloat16 里，`1 + 0.001` 的结果还是 `1`，因为 7 位尾数分辨不出这么小的差别。这就是为什么权重本身要存在 float32 里（见第 3 部分），否则学习率乘出来的小更新会被直接「吞掉」。可以自己试：`(torch.tensor(1.0, dtype=torch.bfloat16) + 0.001).item()`。
+> 📌 **中文版注：** 一个直观的例子：在 bfloat16 里，`1 + 0.001` 的结果还是 `1`，因为 7 位尾数分辨不出这么小的差别。这就是为什么权重本身要存在 float32 里（见第 3 部分），否则学习率乘出来的小更新会被直接「吞掉」。可以自己试：`(torch.tensor(1.0, dtype=torch.bfloat16) + 0.001).item()`。
 
 ## 实际怎么运作
 
@@ -95,7 +95,7 @@ with torch.amp.autocast('cuda', enabled=True):
 
 autocast 上下文管理器会在安全的地方自动把运算转成 bfloat16。矩阵乘法和卷积会被转换；RMSNorm 这类归一化运算因为需要更高精度，会留在 float32。开发者不用手动指定哪些运算要转换，autocast 会处理。
 
-> 📌 **译注：** 再提醒一次，这段代码按原样写，跑的是 float16。另外 autocast 的自动规则是按 PyTorch 内置算子定的：`layer_norm`、`softmax`、`cross_entropy` 这类会自动升到 float32，但本仓库手写的 RMSNorm（`x.pow(2).mean(...)` 这种写法）是由一个个基础算子拼起来的，不一定会被识别成「归一化」。稳妥的写法是在 RMSNorm 里先 `x.float()` 算完再转回原类型，LLaMA 的官方实现就是这么做的。
+> 📌 **中文版注：** 再提醒一次，这段代码按原样写，跑的是 float16。另外 autocast 的自动规则是按 PyTorch 内置算子定的：`layer_norm`、`softmax`、`cross_entropy` 这类会自动升到 float32，但本仓库手写的 RMSNorm（`x.pow(2).mean(...)` 这种写法）是由一个个基础算子拼起来的，不一定会被识别成「归一化」。稳妥的写法是在 RMSNorm 里先 `x.float()` 算完再转回原类型，LLaMA 的官方实现就是这么做的。
 
 ### 第 2 部分：反向传播
 
@@ -110,7 +110,7 @@ scaler.step(optimizer)
 scaler.update()
 ```
 
-> 📌 **译注：** 这一段把 float16 和 bfloat16 搞混了。梯度缩放是为 **float16** 准备的：float16 的指数只有 5 位，小于约 6 × 10⁻⁸ 的梯度会直接变成 0（下溢）。bfloat16 的指数位和 float32 一样多，下溢范围也一样，**用 bfloat16 时不需要 GradScaler**，PyTorch 官方文档也是这么建议的。本仓库 `main.py` 配了 GradScaler 是对的，因为它实际跑的是 float16（见上面的译注）。
+> 📌 **中文版注：** 这一段把 float16 和 bfloat16 搞混了。梯度缩放是为 **float16** 准备的：float16 的指数只有 5 位，小于约 6 × 10⁻⁸ 的梯度会直接变成 0（下溢）。bfloat16 的指数位和 float32 一样多，下溢范围也一样，**用 bfloat16 时不需要 GradScaler**，PyTorch 官方文档也是这么建议的。本仓库 `main.py` 配了 GradScaler 是对的，因为它实际跑的是 float16（见上面的中文版注）。
 
 ### 第 3 部分：更新权重
 
@@ -166,7 +166,7 @@ if torch.cuda.is_available():
     print(f"Speedup:       {t32/t16:.1f}x")
 ```
 
-> 📌 **译注：** 这段计时有两个问题，结果可能很离谱：一是第一次矩阵乘法要初始化 cuBLAS，float32 那次会被算进启动开销；二是 bfloat16 那次的计时里包含了把 a、b 转成 bfloat16 的时间。想测准一点，先各跑几次热身，再把 `a.bfloat16()`、`b.bfloat16()` 提前转好，循环跑 10 次取平均。另外 A100 等 Ampere 卡上 PyTorch 可能对 float32 矩阵乘法启用 TF32，float32 本身也会被加速，差距会比「两倍」小或大，以实测为准。
+> 📌 **中文版注：** 这段计时有两个问题，结果可能很离谱：一是第一次矩阵乘法要初始化 cuBLAS，float32 那次会被算进启动开销；二是 bfloat16 那次的计时里包含了把 a、b 转成 bfloat16 的时间。想测准一点，先各跑几次热身，再把 `a.bfloat16()`、`b.bfloat16()` 提前转好，循环跑 10 次取平均。另外 A100 等 Ampere 卡上 PyTorch 可能对 float32 矩阵乘法启用 TF32，float32 本身也会被加速，差距会比「两倍」小或大，以实测为准。
 
 ## 什么时候不该用
 
@@ -174,7 +174,7 @@ if torch.cuda.is_available():
 
 在 CPU 上训练，混合精度没有好处。CPU 没有原生的 bfloat16 支持，来回转换只会增加开销、不会提速。我们的代码会检查 CUDA 是否可用，只在 GPU 上开启混合精度。
 
-> 📌 **译注：** 这里有两点要补充。一是较新的 Intel 至强（支持 AVX512-BF16 或 AMX）其实有原生 bfloat16，PyTorch 也提供 `torch.amp.autocast('cpu', dtype=torch.bfloat16)`，但普通家用 CPU 基本用不上，结论对大多数人成立。二是 `main.py` 的判断条件是 `device.type != 'cpu'`，所以在 Mac 的 MPS 上也会打开 autocast，不只是 CUDA。
+> 📌 **中文版注：** 这里有两点要补充。一是较新的 Intel 至强（支持 AVX512-BF16 或 AMX）其实有原生 bfloat16，PyTorch 也提供 `torch.amp.autocast('cpu', dtype=torch.bfloat16)`，但普通家用 CPU 基本用不上，结论对大多数人成立。二是 `main.py` 的判断条件是 `device.type != 'cpu'`，所以在 Mac 的 MPS 上也会打开 autocast，不只是 CUDA。
 
 ## 需要记住的
 
@@ -182,7 +182,7 @@ if torch.cuda.is_available():
 
 结果是速度大约翻倍、显存大约减半，模型质量看不出损失。线上的语言模型都是用混合精度训的，它不是可选的优化，而是标准训练方式。
 
-> 📌 **译注：** 显存「减半」主要指激活值。按[速查表](cheatsheet.md)译注里的算法，混合精度下权重、梯度、优化器状态加起来每个参数仍要 16 字节左右，省下来的主要是前向过程中存下的中间激活值。
+> 📌 **中文版注：** 显存「减半」主要指激活值。按[速查表](cheatsheet.md)中文版注里的算法，混合精度下权重、梯度、优化器状态加起来每个参数仍要 16 字节左右，省下来的主要是前向过程中存下的中间激活值。
 
 ---
 

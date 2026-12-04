@@ -35,13 +35,13 @@ RMSNorm(x):   (x / rms(x)) × weight                （2 步运算）
 
 结果是数学上更简单，速度快大约 15%，模型训练效果一样好。LLaMA、Mistral、Gemma 这些现代语言模型都用 RMSNorm。
 
-> 📌 **译注：**国内的 Qwen、DeepSeek、GLM 等开源模型也都用 RMSNorm。
+> 📌 **中文版注：**国内的 Qwen、DeepSeek、GLM 等开源模型也都用 RMSNorm。
 
 ## 什么时候发明的
 
 RMSNorm 由微软的研究者在 2019 年发表。他们证明了可以把 LayerNorm 里的减均值和偏置去掉，效果不受影响。2023 年 Meta 的 LLaMA 团队用了这个想法。最流行的开源模型一用，大家就都跟着换了。现在新模型里已经很少见到 LayerNorm。
 
-> 📌 **译注：**RMSNorm 的作者是爱丁堡大学的 Biao Zhang 和 Rico Sennrich（论文《Root Mean Square Layer Normalization》，NeurIPS 2019），不是微软。另外在 LLaMA 之前，Google 的 T5（2019）和 DeepMind 的 Gopher（2021）就已经在用这种不减均值的归一化了。
+> 📌 **中文版注：**RMSNorm 的作者是爱丁堡大学的 Biao Zhang 和 Rico Sennrich（论文《Root Mean Square Layer Normalization》，NeurIPS 2019），不是微软。另外在 LLaMA 之前，Google 的 T5（2019）和 DeepMind 的 Gopher（2021）就已经在用这种不减均值的归一化了。
 
 ## 一步步看它怎么算
 
@@ -143,7 +143,7 @@ print(f"RMS of output: {rms_check.item():.4f}")
 print(f"Close to 1.0: {abs(rms_check.item() - 1.0) < 0.01}")
 ```
 
-> 📌 **译注：**`torch.rsqrt` 是"平方根的倒数"，即 1/√x，所以这里是乘以 rms 而不是除以。变量名叫 rms 其实有点误导，它存的是 1/RMS。
+> 📌 **中文版注：**`torch.rsqrt` 是"平方根的倒数"，即 1/√x，所以这里是乘以 rms 而不是除以。变量名叫 rms 其实有点误导，它存的是 1/RMS。
 
 运行后你会看到类似这样的输出：
 

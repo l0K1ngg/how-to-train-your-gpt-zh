@@ -117,7 +117,7 @@ print(model.token_embedding.weight.grad[9246, 42])
 #              损失会减少 0.000342」
 ```
 
-> 📌 **译注：**严格来说，梯度为正意味着把参数调大会让损失**增加**，所以优化器会把它往反方向调。这里原文是为了直观做了简化。
+> 📌 **中文版注：**严格来说，梯度为正意味着把参数调大会让损失**增加**，所以优化器会把它往反方向调。这里原文是为了直观做了简化。
 
 ## 用 AdamW 做梯度下降
 
@@ -280,7 +280,7 @@ def load_training_data(max_samples: int = None):
     return texts
 ```
 
-> 📌 **译注：**国内下载 WikiText-103 前，先设置环境变量 `HF_ENDPOINT=https://hf-mirror.com`，详见 [README](../README.md) 的「快速开始」。
+> 📌 **中文版注：**国内下载 WikiText-103 前，先设置环境变量 `HF_ENDPOINT=https://hf-mirror.com`，详见 [README](../README.md) 的「快速开始」。
 
 ### 学习率调度器
 
@@ -494,7 +494,7 @@ def plot_loss(loss_history, save_path="loss_curve.png"):
     print(f"Loss curve saved to {save_path}")
 ```
 
-> 📌 **译注：**Windows 上 `DataLoader` 的 `num_workers=4` 有时会因为多进程启动方式报错。遇到问题可以先改成 `num_workers=0` 再试。
+> 📌 **中文版注：**Windows 上 `DataLoader` 的 `num_workers=4` 有时会因为多进程启动方式报错。遇到问题可以先改成 `num_workers=0` 再试。
 
 ---
 

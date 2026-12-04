@@ -1,6 +1,6 @@
 # 🧠 从零训练你的 GPT（How to Train Your GPT 中文版）
 
-> **中文改编版说明**：本仓库基于 [raiyanyahya/how-to-train-your-gpt](https://github.com/raiyanyahya/how-to-train-your-gpt)（原作者 Raiyan Yahya，MIT 协议，基于 2026-10-26 的版本 `f3db85c`）改编：正文译成中文，补了国内能跑起来的配置和说明（用「译注」标出），并新增了下面这些原教程没有的内容。原教程的代码保持原样。改编：[@l0K1ngg](https://github.com/l0K1ngg) · B 站：[space.bilibili.com/20607571](https://space.bilibili.com/20607571)。欢迎提 issue。
+> **中文改编版说明**：本仓库基于 [raiyanyahya/how-to-train-your-gpt](https://github.com/raiyanyahya/how-to-train-your-gpt)（原作者 Raiyan Yahya，MIT 协议，基于 2026-10-26 的版本 `f3db85c`）改编：正文译成中文，补了国内能跑起来的配置和说明（用「中文版注」标出），并新增了下面这些原教程没有的内容。原教程的代码保持原样。改编：[@l0K1ngg](https://github.com/l0K1ngg) · B 站：[space.bilibili.com/20607571](https://space.bilibili.com/20607571)。欢迎提 issue。
 
 > **中文版新增**：
 > - [用中文训练你的 GPT](chinese/README.md)：原教程只能训英文。新增一章，换成中文维基语料和自己训练的中文分词器（每个汉字的 token 数从 GPT-2 的 1.89 降到 0.76），模型代码一行不改，训完能用中文续写
@@ -144,7 +144,7 @@ python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
 open chapters/00_overview.md
 ```
 
-> 📌 **译注：国内网络怎么装、怎么下数据**
+> 📌 **中文版注：国内网络怎么装、怎么下数据**
 >
 > - pip 下载慢，可以加清华镜像：`pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`。CPU 版 PyTorch 也可以改用 `pip install torch -i https://pypi.tuna.tsinghua.edu.cn/simple`。
 > - 训练数据从 Hugging Face 下载，国内经常连不上。运行前先设置镜像：Mac/Linux 用 `export HF_ENDPOINT=https://hf-mirror.com`，Windows PowerShell 用 `$env:HF_ENDPOINT="https://hf-mirror.com"`。
@@ -177,7 +177,7 @@ jupyter notebook notebooks/02_tokenization.ipynb
 
 笔记本放在 `notebooks/` 目录下，每章一个。打开任意一个，点 **Cell → Run All**。
 
-> 📌 **译注：**笔记本里的代码注释暂时保留英文，后续会翻译。
+> 📌 **中文版注：**笔记本已全部译成中文，原有代码保持原样（02 号笔记本末尾新增了一段中文分词演示）；中文版注里标出了几处原笔记本和代码对不上的地方（比如检查点路径、LoRA 参数量）。
 
 ---
 
@@ -185,7 +185,7 @@ jupyter notebook notebooks/02_tokenization.ipynb
 
 书中每个概念在 `explanations and examples WIP/` 目录里都有一篇专门的深入讲解，用最浅白的话来写：不堆术语，先打比方再上公式。每篇都讲清楚是什么、用在哪、为什么、什么时候用、怎么用，并配一段能运行的代码。
 
-> 📌 **译注：**28 篇专题讲解正在陆续翻译，已完成 13 篇：RoPE、Pre-Norm、因果掩码、余弦预热、梯度裁剪、SwiGLU、RMSNorm、KV Cache、权重共享、AdamW、速查表、采样参数、混合精度，其余暂为英文原文。
+> 📌 **中文版注：**28 篇专题讲解正在陆续翻译，已完成 17 篇：RoPE、Pre-Norm、因果掩码、余弦预热、梯度裁剪、SwiGLU、RMSNorm、KV Cache、权重共享、AdamW、速查表、采样参数、混合精度、词嵌入、残差连接、BPE 分词、常见问题，其余暂为英文原文。
 
 最后两篇是故事式长文。《一个 Token 的旅程》带着一句话走完整个模型；《完整的故事》分 22 个部分讲完每个组件。建议读完正文后再看，能把所有内容串起来。
 
@@ -276,7 +276,7 @@ jupyter notebook notebooks/02_tokenization.ipynb
 | **KV Cache** | 实现持久化的键值缓存 | 文本生成快 500 倍 |
 | **混合专家** | 把 token 分给不同的 FFN 专家 | GPT-4 怎样扩展到上万亿参数 |
 
-> 📌 **译注：**GPT-4 的架构没有公开，「GPT-4 用了 MoE」是业内流传的说法，原文如此，仅供参考。
+> 📌 **中文版注：**GPT-4 的架构没有公开，「GPT-4 用了 MoE」是业内流传的说法，原文如此，仅供参考。
 
 ---
 

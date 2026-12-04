@@ -1,22 +1,14 @@
-# BPE Tokenization: Turning Words into Numbers
+# BPE 分词：把词变成数字
 
-## What is it
+## 它是什么
 
-BPE stands for Byte Pair Encoding. It is the first thing a
-language model does when it reads text. BPE takes a sentence like
-*The cat sat on the mat* and turns it into a list of numbers like
-[464, 3797, 3332, 319, 262, 2603].
+BPE 是字节对编码（Byte Pair Encoding）的缩写，是语言模型读文本时做的第一件事。BPE 把 *The cat sat on the mat* 这样的句子变成一串数字，比如 [464, 3797, 3332, 319, 262, 2603]。
 
-Computers do not understand letters. They only understand numbers.
-Every pixel on your screen is a number. Every sound from your
-speaker is a number. Every key you press is a number. When we
-want a computer to understand language we must turn the language
-into numbers first. BPE is how we do it.
+计算机不认识字母，只认识数字。屏幕上的每个像素是数字，音箱里的每个声音是数字，你按下的每个键也是数字。想让计算机理解语言，就得先把语言变成数字。BPE 就是干这个的。
 
-## Where is it used
+## 用在哪里
 
-BPE is the very first step in every language model pipeline. It
-sits between the raw text and the embedding layer.
+BPE 是所有语言模型流水线的第一步，位于原始文本和嵌入层之间。
 
 ```
 Raw text: "The cat sat on the mat"
@@ -30,28 +22,23 @@ Embedding layer
 Vectors for the attention layer
 ```
 
-GPT-2 GPT-3 and GPT-4 all use BPE. LLaMA and Mistral use a
-variant called SentencePiece that is based on the same idea.
+（原始文本 → BPE 分词器 → token 编号 → 嵌入层 → 送进注意力层的向量。）
 
-## Why we need it
+GPT-2、GPT-3 和 GPT-4 都用 BPE。LLaMA 和 Mistral 用的是一个叫 SentencePiece 的变体，基本思想相同。
 
-Imagine giving every English word its own number. The word *cat*
-is number 9246. The word *the* is number 279. This works for
-common words. But what about rare words.
+> 📌 **中文版注：** 更准确地说，SentencePiece 是一个分词工具库，里面可以选 BPE 或 Unigram 算法，LLaMA 1/2 用的是它的 BPE 模式。LLaMA 3 起换成了和 GPT-4 同类的字节级 BPE（tiktoken），词表 12.8 万。国产模型里，Qwen 系列用的是字节级 BPE，词表约 15 万，对中文优化得很好。
 
-English has over one million words. Most of them are rare. Words
-like *antidisestablishmentarianism* appear maybe once in a billion
-sentences. If we give every rare word its own number we need a
-giant vocabulary. The model becomes slow and wastes space.
+## 为什么需要它
 
-Worse still new words appear all the time. *Rizz* is a word now.
-*Skibidi* is a word now. If the vocabulary was fixed when the
-model was trained the model cannot handle any word that was
-invented after training. It would see an unknown symbol and fail.
+设想给每个英文单词分配一个编号：*cat* 是 9246，*the* 是 279。常用词这么做没问题，可生僻词怎么办？
 
-BPE solves this by breaking words into pieces called subwords.
-Common words stay whole. *The* becomes one token. *Cat* becomes
-one token. Rare words get split into smaller pieces.
+英语有一百多万个词，大部分很少见。像 *antidisestablishmentarianism*（反对政教分离主义）这样的词，可能十亿个句子里才出现一次。给每个生僻词都分配编号，词表就得巨大无比，模型又慢又浪费空间。
+
+更麻烦的是新词层出不穷。*Rizz* 现在是个词了，*Skibidi* 现在也是个词了。如果词表在训练时就定死，模型就处理不了训练之后才出现的任何新词，它只会看到一个未知符号，然后失败。
+
+> 📌 **中文版注：** 中文的例子更多：「绝绝子」「栓 Q」「city 不 city」。中文还有个额外的麻烦：词和词之间没有空格，「按词分配编号」本身就要先分词，而分词本身就有歧义（见下文「北京大学生」的例子）。
+
+BPE 的解法是把词切成更小的片段，叫子词（subword）。常用词保持完整，*The* 是一个 token，*Cat* 是一个 token；生僻词被切成更小的片段。
 
 ```
 Common:   "cat"           → [9246]        (one token)
@@ -60,26 +47,25 @@ Rare:     "unbelievably"  → [437, 16289, 11387]   (three tokens)
 New word: "rizz"          → [r, i, z, z] (still works via character tokens)
 ```
 
-Since every character is also a token the model can represent any
-word ever invented or yet to be invented. It just might need more
-tokens for unfamiliar words.
+（常用词 cat、the 各一个 token；生僻词 unbelievably 切成三个；新词 rizz 退回到单个字符，照样能处理。）
 
-## When was it invented
+> 📌 **中文版注：** 这张表里的编号是示意的，和真实的 GPT-2 分词器对不上。我们实际跑出来的结果是：`"cat"` → [9246]，`"the"` → [1169]，`"unbelievably"` → [403, 6667, 11203, 1346]，切成 un / bel / iev / ably 四段。新词也不会退到单个字符：`"skibidirizz"` → sk / ib / id / ir / izz 五段，BPE 会尽量用学过的多字符片段去拼。
 
-BPE was invented in 1994 for data compression. It was repurposed
-for language in 2016 by researchers at Google who needed a better
-way to handle rare words in machine translation. GPT-1 adopted it
-in 2018 and every GPT model has used it since.
+因为每个字符本身也是一个 token，模型可以表示任何已经发明或者还没发明的词，只是陌生的词可能要多用几个 token。
 
-## How it works: build a vocabulary from scratch
+## 什么时候发明的
 
-The best way to understand BPE is to watch it build a vocabulary
-from a tiny example. We will use just four words and see how the
-algorithm merges pairs of characters.
+BPE 在 1994 年被发明出来，最初是一种数据压缩算法。2016 年，Google 的研究者为了在机器翻译里更好地处理生僻词，把它用到了语言上。GPT-1 在 2018 年采用了它，之后所有 GPT 模型都在用。
 
-### Starting point
+> 📌 **中文版注：** 把 BPE 用到语言上的那篇论文是 Sennrich、Haddow 和 Birch 2016 年的《Neural Machine Translation of Rare Words with Subword Units》，作者来自**爱丁堡大学**，不是 Google。Google 那边同期用的是另一种子词算法 WordPiece（BERT 用的就是它）。1994 年的原始算法出自 Philip Gage 的一篇压缩算法文章。
 
-Our training text has four words with spaces marked as `_`:
+## 怎么运作：从零建一个词表
+
+理解 BPE 最好的办法，是看它在一个小例子上从零建词表。我们只用四个词，看算法怎么把字符两两合并。
+
+### 起点
+
+训练文本有四个词，词尾用 `_` 标记：
 
 ```
 l o w _
@@ -88,31 +74,27 @@ l o w e s t _
 l o w e s t _
 ```
 
-Each character is its own token. Our vocabulary has nine tokens:
+每个字符各是一个 token。我们的词表有九个 token：
 
 ```
 {l, o, w, e, r, s, t, _, total=9}
 ```
 
-### Round 1: merge the most frequent pair
+> 📌 **中文版注：** 原文从这里开始的计算有多处错误（这个集合其实只有 8 个字符；第 1 轮列出的 `_e`、`er` 出现次数都不对；第 3 轮还留着作者「等等，我再仔细数一遍」的草稿，最后直接跳到了一个和规则对不上的结果）。下面按同样的四个词，用代码把每一轮完整算了一遍，替换原文的这部分。
 
-Count every pair of characters that appear next to each other.
+### 中文版重算：每一轮都算清楚
+
+规则只有一条：**数一遍所有相邻的两个 token 出现了几次，把次数最多的那一对合并成一个新 token，重复。**
+
+**第 1 轮。** 相邻对的次数：
 
 ```
-lo: appears 4 times  (l+o in every word)
-ow: appears 4 times  (o+w in every word)
-w_: appears 2 times  (w+_ before space)
-_e: appears 2 times  (_+e in lower and lowest)
-er: appears 2 times  (e+r in lower)
-es: appears 2 times  (e+s in lowest twice)
-st: appears 2 times  (s+t in lowest twice)
-... all other pairs appear once or zero times
+l o : 4    o w : 4    w e : 3
+e s : 2    s t : 2    t _ : 2
+w _ : 1    e r : 1    r _ : 1
 ```
 
-The pair *lo* appears four times. That is the most. We merge *l*
-and *o* into a new token called *lo*.
-
-Our text becomes:
+`l o` 和 `o w` 并列最多（4 次），取先出现的 `l o`，合并成 `lo`：
 
 ```
 lo w _
@@ -121,25 +103,7 @@ lo w e s t _
 lo w e s t _
 ```
 
-Our vocabulary now has ten tokens. We added *lo* as a new token.
-
-### Round 2: the next most frequent pair
-
-Count again:
-
-```
-low: appears 4 times  (lo+w in every word)
-w_: appears 2 times
-_e: appears 2 times
-er: appears 2 times
-es: appears 2 times
-st: appears 2 times
-```
-
-The pair *lo* and *w* appears four times. Wait that sounds wrong.
-Let me be more precise. We count *adjacent* pairs in the current
-text. After round 1 our tokens are *lo* and *w* sitting next to
-each other. So the pair is {lo, w}. We merge them into *low*.
+**第 2 轮。** `lo w` 出现 4 次，最多，合并成 `low`：
 
 ```
 low _
@@ -148,99 +112,111 @@ low e s t _
 low e s t _
 ```
 
-Vocabulary now has eleven tokens. We keep going.
-
-### Round 3
-
-Count pairs:
+**第 3 轮。** 现在次数最多的是 `low e`（3 次），合并成 `lowe`：
 
 ```
-low_: appears 2 times  (low+_ then low appears twice more but low+_ appears twice)
-_e: appears 2 times
-er: appears 2 times
-es: appears 2 times
-st: appears 2 times
+low _
+lowe r _
+lowe s t _
+lowe s t _
 ```
 
-Wait. Let me count more carefully. The pair {low, _} appears twice
-at the start. But what about the other instances of *low*. They
-are not adjacent to *_*. They are adjacent to *e*. So low+e
-appears twice too.
-
-Let me do this more carefully:
+**第 4~6 轮。** 依次合并 `lowe s` → `lowes`、`lowes t` → `lowest`、`lowest _` → `lowest_`（各 2 次）：
 
 ```
-Adjacent pairs after round 2:
-Position 1-2: {lo, w} merged to {low} already done
-"But we already merged lo+w to low, so now what"
-
-Actually the merge process continues. After each merge we scan
-again. Let me skip the repetitive counting and show the final
-result after many rounds.
+low _
+lowe r _
+lowest_
+lowest_
 ```
 
-### The final result after all merges
+**第 7 轮。** 剩下的每一对都只出现 1 次，停止。
 
-After enough rounds the algorithm stops when no pair appears more
-than once or when we reach our target vocabulary size. For our
-tiny example here is what the vocabulary might look like:
+最终学到的 6 条合并规则，按顺序是：
 
 ```
-Single characters: l, o, w, e, r, s, t, _
-Pairs merged: lo, ow, low, er, es, st, est, low_, __ (space)
+l + o → lo
+lo + w → low
+low + e → lowe
+lowe + s → lowes
+lowes + t → lowest
+lowest + _ → lowest_
 ```
 
-Now the word *lower* becomes three tokens: *low* + *er* + *_*.
-The word *lowest* becomes two tokens: *low* + *est*.
+注意 *lower* 最后被切成了 `lowe` + `r` + `_`，而不是人觉得更自然的 `low` + `er`。BPE 只看频率，不懂词根词缀：`low e` 出现了 3 次，`e r` 只出现 1 次，算法就这么选了。这正是 BPE 的特点：简单、可预测，但切出来的片段不一定符合语言学直觉。
 
-We built this from scratch. Real BPE tokenizers like GPT-2 use
-50 thousand merges. They start from all 256 possible byte values
-and merge the most frequent byte pairs across billions of words.
-The result is a vocabulary that can represent any text in any
-language using a small set of reusable pieces.
+### 中文版新增：换成中文试试
 
-## How GPT-2 tokenizes real text
+同样的规则用在中文上，以单个汉字为起点。拿四个短语：「北京大学」「北京大学生」「北京人」「大学生」。
 
-You do not need to build your own vocabulary. We can use the one
-GPT-2 already trained. Here is a small program that shows how
-text becomes tokens.
+```
+第 1 轮：北+京 出现 3 次 → 北京
+第 2 轮：大+学 出现 3 次 → 大学
+第 3 轮：北京+大学 出现 2 次 → 北京大学
+第 4 轮：剩下的都只出现 1 次，停止
+```
+
+结果，「北京大学生」被切成了 `北京大学` + `生`。这就是中文分词里著名的歧义：它可以理解成「北京 / 大学生」，也可以是「北京大学 / 生」。BPE 不理解意思，谁出现得多就先合并谁。好在对语言模型来说这不是大问题：切法只要前后一致，模型自己会在后面的层里学会怎么理解。
+
+上面两个例子都可以用十几行 Python 自己验证：每轮用 `collections.Counter` 数相邻对，合并次数最多的那对，直到最多的也只出现 1 次。
+
+### 真实的分词器
+
+真实的 BPE 分词器，比如 GPT-2 的，做了 5 万次合并。它从全部 256 个可能的字节值出发，在几十亿个词上合并最常见的字节对。结果是一个词表，用一小套可以反复使用的片段，就能表示任何语言的任何文本。
+
+> 📌 **中文版注：** 「从 256 个字节出发」对中文很关键。一个汉字在 UTF-8 里占 3 个字节，如果训练数据里中文很少，这 3 个字节就合并不成一个 token，一个汉字就要用 2~3 个 token。实测在中文维基上，GPT-2 分词器平均每个汉字要 1.89 个 token；在中文语料上自己训一个 8000 词表的分词器，只要 0.76 个，Qwen2.5 是 0.73 个。具体做法见中文版新增章节 [用中文训练你的 GPT](../chinese/README.md)。
+
+## GPT-2 怎么切真实文本
+
+你不需要自己建词表，可以直接用 GPT-2 训练好的。下面这个小程序演示文本怎么变成 token。
 
 ```python
 import tiktoken
 
 tokenizer = tiktoken.get_encoding("gpt2")
 
-# Common words stay whole
+# 常用词保持完整
 print(tokenizer.encode("the cat sat"))
-# Output: [1169, 3797, 3332]  -- three tokens for three words
+# 输出：[1169, 3797, 3332]，三个词三个 token
 
-# Rare words get split
+# 生僻词被切开
 print(tokenizer.encode("antidisestablishmentarianism"))
-# Output: [378, 420, 1634, 2013, 82, 622, 441, 979, 389]
-# Nine tokens for one very long word
+# 输出：[378, 420, 1634, 2013, 82, 622, 441, 979, 389]
+# 一个很长的词切成了九个 token
 
-# Show the pieces of the rare word
+# 看看生僻词被切成了哪些片段
 pieces = [tokenizer.decode([t]) for t in
           tokenizer.encode("antidisestablishmentarianism")]
 print(pieces)
-# Output: ['ant', 'idis', 'establish', 'ment', 'ar', 'ian', 'ism']
+# 输出：['ant', 'idis', 'establish', 'ment', 'ar', 'ian', 'ism']
 
-# New words still work character by character
+# 新词照样能逐个字符处理
 print(tokenizer.encode("skibidirizz"))
-# Output: [87, 68, 73, 390, 68, 73, 89, 416, 89, 89]
+# 输出：[87, 68, 73, 390, 68, 73, 89, 416, 89, 89]
 
-# Emojis work too
+# emoji 也没问题
 print(tokenizer.encode("Hello 😊 world"))
-# Output: [15496, 52430, 23530, 248, 995]
+# 输出：[15496, 52430, 23530, 248, 995]
 ```
 
-## Space handling
+> 📌 **中文版注：** 注释里的「输出」大部分是编的，前后也自相矛盾（说 9 个 token，却只列了 7 个片段）。我们实际跑出来的是：
+>
+> ```
+> "the cat sat"                  → [1169, 3797, 3332]（这个是对的）
+> "antidisestablishmentarianism" → [415, 29207, 44390, 3699, 1042]
+>                                  ['ant', 'idis', 'establishment', 'arian', 'ism']，5 个
+> "skibidirizz"                  → [8135, 571, 312, 343, 6457]
+>                                  ['sk', 'ib', 'id', 'ir', 'izz']，5 个
+> "Hello 😊 world"               → [15496, 30325, 232, 995]，emoji 占了 2 个 token
+> ```
+>
+> 原仓库 [02_tokenization.ipynb](../notebooks/02_tokenization.ipynb) 里保存的运行结果也是 5 段，可以对照。
 
-GPT-2 uses a clever trick for spaces. Instead of a space being
-its own token it attaches the space to the start of the next
-word. The word *cat* with a space before it is a different token
-than *cat* without a space. This saves tokens because spaces
-before words are more common than spaces alone.
+> 📌 **中文版注：** 再加一个中文的：`tokenizer.encode("床前明月光")` 得到 9 个 token，单独解码前 8 个全是乱码 `�`，只有「光」是完整的一个 token。乱码是因为一个汉字的 3 个字节被拆到了不同的 token 里，单看一个 token 拼不出完整的字。全角标点也一样，「，」要 3 个 token，「。」倒是正好 1 个。
+
+## 空格的处理
+
+GPT-2 处理空格用了个巧妙的办法：空格不单独算一个 token，而是粘在下一个词的开头。前面带空格的 *cat* 和不带空格的 *cat* 是两个不同的 token。因为「词前面有空格」比「单独一个空格」常见得多，这样能省 token。
 
 ```
 "cat"      → token 3797
@@ -248,51 +224,46 @@ before words are more common than spaces alone.
 "the cat"  → [1169, 3797] -- the space is part of the cat token
 ```
 
-This is why GPT-2 tokenizers are more efficient for English text.
-Every space is baked into the word that follows instead of being
-a separate token.
+> 📌 **中文版注：** 这里的编号写错了，恰好把两个 token 写成了同一个编号。实际是：不带空格的 `"cat"` 是 9246，带空格的 `" cat"` 是 3797；同理 `"the"` 是 1169，`" the"` 是 262。所以「the cat」→ [1169, 3797] 里的 3797，就是那个带空格的 cat。中文没有词间空格，这个技巧对中文帮不上忙。
 
-## Special tokens
+这就是 GPT-2 分词器处理英文更高效的原因：每个空格都并进了后面的词里，不用单独占一个 token。
 
-Not all tokens represent text. Some are special markers.
+## 特殊 token
 
-| Token | Meaning |
+不是所有 token 都代表文字，有些是特殊标记。
+
+| Token | 含义 |
 |---|---|
-| `<|endoftext|>` | Marks the end of a document. Critical for training. Without it the model thinks two different books are one continuous story. |
-| Beginning of text markers | Some tokenizers add a token at the very start of every sequence. GPT-2 does not. |
-| Padding tokens | Used when multiple sentences have different lengths and need to be the same size for batch processing. |
+| `<|endoftext|>` | 标记一篇文档的结束，对训练至关重要。没有它，模型会以为两本不同的书是一个连续的故事。 |
+| 文本开始标记 | 有些分词器会在每个序列开头加一个 token，GPT-2 不加。 |
+| 填充 token | 一批句子长短不一时，用它把它们补到一样长，方便批处理。 |
 
-## Vocabulary size matters
+> 📌 **中文版注：** 对话模型还会加一套对话标记。比如 Qwen 用 `<|im_start|>` 和 `<|im_end|>` 包住每一轮对话，前面写上 `system`、`user` 或 `assistant` 表示是谁在说话。中文版新增章节里训练的中文分词器只用了一个特殊 token `<|endoftext|>`，和 GPT-2 一样。
 
-The number of tokens in the vocabulary is a tradeoff.
+## 词表大小很重要
 
-| Vocab size | Pros | Cons |
+词表里有多少 token，是一个权衡。
+
+| 词表大小 | 好处 | 坏处 |
 |---|---|---|
-| Small (5K) | Fast model output layer | Words get split into too many pieces and lose meaning |
-| Medium (50K) | Sweet spot for English | Some rare words still split |
-| Large (250K) | Most words stay whole | Output layer is huge and slow |
+| 小（5K） | 模型的输出层快 | 词被切得太碎，丢失意思 |
+| 中（50K） | 英文的最佳点 | 有些生僻词还是会被切开 |
+| 大（250K） | 大多数词保持完整 | 输出层巨大、很慢 |
 
-GPT-2 uses 50257 tokens. This is about fifty thousand merges plus
-256 base byte tokens plus one special token. This has proven to
-be the best balance for English text. Most modern models use
-somewhere between thirty thousand and one hundred thousand tokens.
+GPT-2 用了 50257 个 token：5 万次合并，加 256 个基础字节 token，再加 1 个特殊 token。事实证明这是处理英文的最佳平衡。现代模型大多在三万到十万之间。
 
-## What you need to remember
+> 📌 **中文版注：** 这个范围已经过时了。近两年的模型词表普遍变大，尤其是要兼顾中文和多语言的：LLaMA 3 约 12.8 万，Qwen2.5 约 15 万，Gemma 约 25.6 万。词表越大，同一段中文用的 token 越少，同样长度的上下文窗口就能装下更多字，按 token 计费的 API 也更便宜。反过来，从零训练的小模型就不适合用大词表：中文版新增章节里只用 8000 词表，因为一个 600 万参数的小模型，撑不起 15 万行的嵌入表。
 
-BPE breaks text into small reusable pieces. Common words stay as
-one piece. Rare words get split into smaller pieces. New words
-fall back to individual characters.
+## 需要记住的
 
-Every language model starts with a tokenizer. If the tokenizer is
-bad the model will be bad. It does not matter how smart the
-attention is if the words it receives make no sense. Tokenization
-is the foundation. Everything else builds on top.
+BPE 把文本切成可以反复使用的小片段。常用词保持一整块，生僻词被切成更小的片段，新词退回到单个字符。
 
-The vocabulary is built by repeatedly merging the most frequent
-pair of adjacent tokens. Start from single characters. Merge the
-most common pair. Repeat until you have enough tokens. The merges
-are saved as rules. When new text arrives the rules are applied
-in order to split the text into the same vocabulary.
+每个语言模型都从分词器开始。分词器不好，模型就不会好：如果送进来的东西本身没有意义，注意力再聪明也没用。分词是地基，其他一切都建在它上面。
 
-This simple idea from 1994 is still powering every modern AI
-language system today.
+词表的建法是：反复合并出现次数最多的那对相邻 token。从单个字符开始，合并最常见的那一对，重复，直到 token 够多为止。这些合并被保存成规则，新文本进来时，按顺序应用这些规则，把文本切成同一套词表里的片段。
+
+这个 1994 年的简单想法，至今仍在驱动每一个现代 AI 语言系统。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>
