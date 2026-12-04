@@ -8,14 +8,14 @@ Python 就是一门**告诉电脑该干什么的语言**。你把指令写进一
 
 ### 「GPU 是什么？为什么需要它？」
 
-**打个比方：**假设你要给 10000 块小瓷砖上色。
+**打个比方**：假设你要给 10000 块小瓷砖上色。
 
 - **CPU** 像一位大师，一次只画**一块**：画得准，但慢。
 - **GPU** 像 10000 个美术学生，每人同时画**一块**：虽然每个学生都没大师「聪明」，但整体快得多。
 
 训练神经网络要做几百万次**一模一样、互不依赖的数学运算**（矩阵乘法）。GPU 有成千上万个小核心，就是为这种活设计的。训练时 GPU 能比 CPU 快 50 到 100 倍。
 
-**一定要有 GPU 吗？**不一定。我们的迷你测试模型在 CPU 上也能跑，只是慢很多（几分钟对比几小时）。真正的训练离不开 GPU。
+**一定要有 GPU 吗**？不一定。我们的迷你测试模型在 CPU 上也能跑，只是慢很多（几分钟对比几小时）。真正的训练离不开 GPU。
 
 | 你的硬件 | 能训练什么 | 大概要多久 |
 |---|---|---|
@@ -88,7 +88,7 @@ pip install tiktoken datasets numpy matplotlib
 python -c "import torch; print(f'PyTorch {torch.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}')"
 ```
 
-> 📌 **中文版注：**国内下载慢的话，第 4 步可以加 `-i https://pypi.tuna.tsinghua.edu.cn/simple` 走清华镜像。后面用 `datasets` 下载训练数据前，先设置 `HF_ENDPOINT=https://hf-mirror.com`（Windows PowerShell 写法是 `$env:HF_ENDPOINT="https://hf-mirror.com"`），否则可能连不上 Hugging Face。
+> 📌 **中文版注**：国内下载慢的话，第 4 步可以加 `-i https://pypi.tuna.tsinghua.edu.cn/simple` 走清华镜像。后面用 `datasets` 下载训练数据前，先设置 `HF_ENDPOINT=https://hf-mirror.com`（Windows PowerShell 写法是 `$env:HF_ENDPOINT="https://hf-mirror.com"`），否则可能连不上 Hugging Face。
 
 ## 每个库是干什么的（详细版）
 
@@ -174,7 +174,7 @@ CUDA available:  False
 
 看到 GPU 那段输出，就可以开始训练了。只看到 CPU 也能训练，就是慢一些。不管哪种，都可以接着往下读。
 
-> 📌 **中文版注：**较新版本的 PyTorch 里 `total_mem` 这个属性叫 `total_memory`，如果最后一行报 `AttributeError`，把它改成 `total_memory` 即可。
+> 📌 **中文版注**：较新版本的 PyTorch 里 `total_mem` 这个属性叫 `total_memory`，如果最后一行报 `AttributeError`，把它改成 `total_memory` 即可。
 
 ---
 

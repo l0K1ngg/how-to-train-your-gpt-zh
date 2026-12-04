@@ -1,56 +1,32 @@
-# How a GPT Really Works: The Complete Story
+# GPT 到底是怎么工作的：完整的故事
 
-This is the story of a language model. Not just one part. Not just one
-step. The whole thing. From a text file on a hard drive to a machine
-that can write poetry and answer questions and generate code. Every
-single piece. Every single decision. Every single number.
+这是一个语言模型的故事。不是讲其中某个零件，也不是讲某一步，而是讲整个东西：从硬盘上的一个文本文件，到一台能写诗、能答题、能写代码的机器。每一个零件，每一个设计决定，每一个数字，都会讲到。
 
-We will build a GPT from scratch. We will train it. We will watch it
-learn. We will run it. By the end you will understand every line of
-code in every file. This story assumes you know Python. Nothing else.
+我们会从零搭一个 GPT，训练它，看它学习，再让它跑起来。读完之后，你会明白每个文件里的每一行代码。读这篇只需要会 Python，别的都不需要。
+
+> 📌 **中文版注：** 本文按 GPT-2 small 的尺寸讲（768 维、12 层、12 个头，约 1.5 亿参数），数字好算也好对照论文。本仓库 `main.py` 的默认配置是缩小版：`d_model=256`、`num_heads=4`、`num_layers=4`、上下文 128，约 1700 万参数，默认只训练 500 步，用来在普通电脑上跑通流程。结构和本文讲的完全一样。想直接用中文语料训练，看 [用中文训练你的 GPT](../chinese/README.md)。
 
 ---
 
-## Part 1: What Are We Building
+## 第 1 部分：我们要做的是什么
 
-A GPT is a next word predictor. That is it. That is the whole thing.
-You give it some words. It guesses what word comes next. Then it takes
-that guess and guesses the next word. Then the next. Eventually it has
-written a paragraph or a poem or a legal document or a recipe for
-chocolate cake. But underneath it is always just guessing one word at
-a time.
+GPT 就是一个"下一个词预测器"。就这样，没别的了。你给它一些词，它猜下一个词是什么；然后把猜出来的词接上，再猜下一个；再下一个。最后它写出了一段话、一首诗、一份法律文书，或者一份巧克力蛋糕的菜谱。但在底层，它始终只是在一次猜一个词。
 
-The model has about 150 million knobs. Each knob is a number. Training
-means finding the right numbers for all 150 million knobs so that the
-model's guesses match what a human would write. Once those numbers are
-found the model can write text that is sometimes indistinguishable from
-human writing.
+这个模型大约有 1.5 亿个"旋钮"，每个旋钮是一个数字。训练，就是给这 1.5 亿个旋钮找到合适的数值，让模型猜出来的东西和人写的一样。一旦找到这些数值，模型写出来的文字有时候就和人写的分不出来了。
 
-How do we find those numbers. We show the model sentences from the
-internet. Billions of sentences. For each sentence we hide the last word
-and ask the model to guess it. When it guesses wrong we figure out which
-knobs to turn and in which direction to make the guess better next time.
-We repeat this billions of times. The knobs slowly converge to values
-that capture the patterns of human language.
+这些数值怎么找？我们给模型看互联网上的句子，几十亿个句子。对每个句子，我们把最后一个词遮住，让模型去猜。猜错了，就算出应该拧哪些旋钮、往哪个方向拧，下次能猜得更准。这样重复几十亿次，旋钮会慢慢收敛到能抓住人类语言规律的数值。
 
-The architecture of the model determines which patterns it can capture.
-A bigger model can capture more patterns. A better architecture can
-capture more patterns with the same number of knobs. Our architecture
-is the same one used by LLaMA 3 and Mistral and Qwen. It represents the
-best publicly documented design for language models as of 2025.
+模型的架构决定了它能抓住哪些规律。模型越大，能抓住的规律越多；架构越好，同样多的旋钮能抓住的规律越多。我们用的架构和 LLaMA 3、Mistral、Qwen 是同一套，代表了截至 2025 年公开资料里最好的语言模型设计。
+
+> 📌 **中文版注：** 说"同一套"指的是几个核心零件一致：RoPE 位置编码、RMSNorm、SwiGLU、Pre-Norm。这些大模型还用了本仓库没有的东西，比如 GQA（分组查询注意力，见 [grouped_query_attention.md](grouped_query_attention.md)），DeepSeek-V3、Qwen3 的大号版本还用了 MoE（见 [mixture_of_experts.md](mixture_of_experts.md)）。
 
 ---
 
-## Part 2: The Data
+## 第 2 部分：数据
 
-Before we can train a model we need text. Lots of text. Billions of
-words. For this project we will use Wikipedia because it is freely
-available and well written and covers almost every topic humans have
-thought about.
+训练模型之前，先要有文本，大量的文本，几十亿个词。这个项目用的是维基百科，因为它免费、写得好，而且几乎覆盖了人类想过的每个话题。
 
-Wikipedia can be downloaded as a single XML file or accessed through the
-HuggingFace datasets library. The datasets library handles downloading
-and caching so we do not have to manage the raw files ourselves.
+维基百科可以下载成一个 XML 文件，也可以通过 HuggingFace 的 datasets 库来用。datasets 库会帮我们处理下载和缓存，不用自己管原始文件。
 
 ```python
 from datasets import load_dataset
@@ -59,27 +35,21 @@ dataset = load_dataset("wikitext", "wikitext-103-raw-v1", split="train")
 texts = [item["text"] for item in dataset if item["text"].strip()]
 ```
 
-The WikiText-103 dataset contains about 29000 Wikipedia articles. They
-have been lightly processed to remove markup and metadata. What remains
-is clean flowing English text. Exactly what we need.
+WikiText-103 数据集包含大约 29000 篇维基百科文章（约 1 亿个词），已经做过简单处理，去掉了标记和元数据，剩下的是干净流畅的英文文本，正是我们需要的。
 
-But we cannot feed raw text to a neural network. Neural networks eat
-numbers. We need to convert our text into numbers first.
+> 📌 **中文版注：** 国内直接连 HuggingFace 下载经常很慢或失败，可以先设置镜像：`export HF_ENDPOINT=https://hf-mirror.com`（Windows PowerShell 用 `$env:HF_ENDPOINT="https://hf-mirror.com"`）。`main.py` 里实际写的数据集名是 `Salesforce/wikitext`，内容一样。
+
+但神经网络不能直接吃原始文本，它只吃数字。我们得先把文本变成数字。
 
 ---
 
-## Part 3: Tokenization . Text Becomes Numbers
+## 第 3 部分：分词，文本变成数字
 
-The conversion from text to numbers is called tokenization. The
-algorithm we use is Byte Pair Encoding. BPE for short. It was invented
-in 1994 for data compression and repurposed for language models in 2016.
+把文本变成数字的过程叫分词（tokenization）。我们用的算法叫字节对编码（Byte Pair Encoding），简称 BPE。它 1994 年被发明出来用于数据压缩，2016 年被改造用到语言模型上。
 
-The idea is simple in concept. Start with every character as its own
-token. Find the most common pair of adjacent tokens in the training
-data. Merge them into a new token. Repeat until you have 50000 tokens.
+思路很简单：一开始，每个字符都是一个独立的 token；在训练数据里找出最常见的相邻 token 对，把它们合并成一个新 token；重复这个过程，直到凑够 50000 个 token。
 
-Let us see how this works on a tiny example. Imagine our training data
-contains only four words with spaces marked as unders.
+拿一个小例子看看。假设训练数据里只有四个词，空格用下划线表示：
 
 ```
 l o w _
@@ -88,12 +58,9 @@ l o w e s t _
 l o w e s t _
 ```
 
-Each letter and underscore is a separate token. We have nine tokens
-total. The alphabet is small. The model would need many tokens to
-represent even a short sentence. So we merge.
+每个字母和下划线都是一个单独的 token。字母表很小，模型表示一句很短的话也需要很多 token。所以我们开始合并。
 
-The most common pair is l and o. They appear together four times in the
-word low. We create a new token lo. Now our text is shorter.
+最常见的一对是 l 和 o，它们在 low 里一起出现了四次。我们造一个新 token：lo。文本就变短了：
 
 ```
 lo w _
@@ -102,9 +69,7 @@ lo w e s t _
 lo w e s t _
 ```
 
-We have ten tokens. We keep merging. The next most common pair is lo and
-w. They appear together four times. We create low. Now our text is even
-shorter.
+继续合并。下一个最常见的是 lo 和 w，也出现了四次。造出 low，文本更短了：
 
 ```
 low _
@@ -113,19 +78,11 @@ low e s t _
 low e s t _
 ```
 
-We continue. After many rounds of merging our vocabulary contains useful
-pieces like low and er and est and the space marker. Now the word lowest
-which is not in our original training data can still be represented as
-low plus est. Two tokens instead of six characters. Compression and
-generalization in one step.
+一直这样做下去。合并很多轮之后，词表里有了 low、er、est 和空格标记这些有用的片段。这时，即便是训练数据里没有的新词，也能用学到的片段拼出来，比如 lowest 可以表示成 low 加 est，两个 token，而不是六个字符。压缩和泛化一步到位。
 
-Real BPE tokenizers like GPT-2 use 50000 merges. They start from all
-256 possible byte values as the base alphabet. This means they can
-tokenize any text in any language that can be represented as bytes which
-is all text. The 50000 merges capture the most common patterns across
-billions of words. The result is a vocabulary that can represent common
-words as single tokens and rare words as sequences of a few tokens and
-completely unseen words as sequences of individual byte tokens.
+> 📌 **中文版注：** 原文这个小例子有两处小毛病。一是起始 token 数：这四个词里不同的符号是 l、o、w、e、r、s、t、_，一共 **8** 个，不是 9 个，合并出 lo 之后是 9 个，不是 10 个。二是原文说 lowest "不在训练数据里"，可它明明就在第三、四行。想说明泛化，换个例子更合适：训练数据里没有 slowest，但它可以拼成 s + low + est。
+
+GPT-2 这样的真实 BPE 分词器做了 50000 次合并，起点是所有 256 种字节取值。这意味着任何能用字节表示的文本都能被它分词，也就是所有文本，任何语言都行。这 50000 次合并抓住了几十亿个词里最常见的模式。结果就是：常见词是一个 token，少见的词是几个 token 拼起来，完全没见过的词就退回到一个个字节 token。
 
 ```python
 import tiktoken
@@ -136,59 +93,33 @@ tokens = tokenizer.encode(text)
 print(tokens)  # [464, 3797, 3332, 319, 262, 2603, 13]
 ```
 
-Seven tokens. Each token is an integer between 0 and 50256. These
-integers are the only thing the model ever sees. The raw text is gone.
-The model lives in a world of integers.
+七个 token，每个都是 0 到 50256 之间的整数。这些整数是模型唯一能看到的东西，原始文本已经不见了，模型活在一个只有整数的世界里。
 
-The tokenizer has one special token that deserves attention. Token
-50256 is the end of text marker. It is placed between every document
-in the training data. Without it the model would think that the last
-sentence of one Wikipedia article flows naturally into the first
-sentence of the next. The end of text token is the model's signal that
-one thought has ended and a new unrelated thought has begun.
+> 📌 **中文版注：** 这组 ID 我们实测过，完全正确。256 个字节 + 50000 次合并 + 1 个结束符，正好是 50257。中文就没这么划算了：GPT-2 分词器切「床前明月光」要 9 个 token，很多汉字会被拆成 2～3 个字节碎片，所以 Qwen、DeepSeek 这些中文模型都训练了自己的词表，详见 [bpe_tokenization.md](bpe_tokenization.md)。
 
-Every token has a unique ID. Token 464 is always The with a capital T.
-Token 3797 is always cat. Token 13 is always a period. These mappings
-are fixed. They never change during training. The tokenizer is not
-part of the neural network. It is a preprocessing step with its own
-separate algorithm.
+分词器里有一个特殊 token 值得一提：50256 号是"文本结束"标记，训练数据里每两篇文档之间都会插一个。没有它，模型会以为一篇维基文章的最后一句话自然地接上了下一篇的第一句话。文本结束 token 就是在告诉模型：一段内容结束了，接下来是一段不相关的新内容。
 
-But these integer IDs are just labels. The number 3797 has no
-mathematical relationship to the number 2603. The model cannot learn
-meaningful patterns from these raw integers. We need to give each
-token a richer representation. We need embeddings.
+每个 token 都有唯一的 ID。464 永远是首字母大写的 The，3797 永远是 cat，13 永远是句号。这些对应关系是固定的，训练时不会变。分词器不是神经网络的一部分，它是一个预处理步骤，有自己独立的算法。
+
+> 📌 **中文版注：** 严格说 3797 是带前导空格的 ` cat`，不带空格的 `cat` 是 9246，见 [a_tokens_journey.md](a_tokens_journey.md)。
+
+但这些整数 ID 只是标签。3797 和 2603 这两个数字之间没有任何数学关系，模型没法从这些原始整数里学到有意义的规律。我们需要给每个 token 一个更丰富的表示，也就是嵌入。
 
 ---
 
-## Part 4: Embeddings . Numbers Become Meaning
+## 第 4 部分：嵌入，数字变成含义
 
-An embedding is a vector of floating point numbers that captures the
-meaning of a token. For our model each token gets a vector of 768
-numbers. Token 3797 gets 768 numbers. Token 2603 gets 768 numbers.
-Every one of the 50257 tokens gets its own row in a giant lookup table
-of shape 50257 by 768.
+嵌入（embedding）是一个浮点数向量，用来表示一个 token 的含义。在我们的模型里，每个 token 对应一个 768 维的向量：3797 号有 768 个数，2603 号有 768 个数。50257 个 token，每个都在一张 50257 × 768 的大表里占一行。
 
 ```python
 embedding_table = torch.nn.Embedding(50257, 768)
 ```
 
-This table is just a matrix. Row 3797 is the embedding for cat. Row 2603
-is the embedding for mat. When the model needs the vector for token 3797
-it just reads row 3797 from the table. No multiplication. No activation
-function. Just a memory lookup.
+这张表就是一个矩阵。第 3797 行是 cat 的嵌入，第 2603 行是 mat 的嵌入。模型需要 3797 号的向量时，直接读出第 3797 行，不做乘法，不过激活函数，就是一次内存读取。
 
-At initialization every row is filled with random numbers drawn from a
-normal distribution with mean 0 and standard deviation 0.02. This means
-most values are between -0.04 and 0.04. At this moment cat and dog have
-no special relationship. They are just two random rows in a random
-table. Every token is equally random.
+初始化时，每一行都填上从均值 0、标准差 0.02 的正态分布里抽出来的随机数，所以大部分数值在 -0.04 到 0.04 之间。这时 cat 和 dog 没有任何特殊关系，只是一张随机表里的两行随机数。每个 token 都一样随机。
 
-Training changes this. Over billions of training steps the rows are
-updated. Tokens that appear in similar contexts get pushed toward
-similar values. Tokens that appear in different contexts get pushed
-apart. After training the embedding for cat will be very close to the
-embedding for dog. Both will be far from the embedding for democracy.
-The space organizes itself into neighborhoods of meaning.
+训练会改变这一点。在几十亿步训练中，这些行不断被更新：出现在相似语境里的 token 被推向相似的数值，出现在不同语境里的被推开。训练之后，cat 的嵌入会离 dog 很近，两者都离 democracy（民主）很远。整个空间会自己组织成一个个"语义街区"。
 
 ```
 cat    = [ 0.34, -0.12,  0.78, -0.56, ...]  (768 numbers)
@@ -196,37 +127,21 @@ dog    = [ 0.31, -0.15,  0.81, -0.52, ...]  (very similar to cat)
 democracy = [ 0.89, 0.67, -0.23,  0.91, ...]  (completely different)
 ```
 
-The embedding table is the largest single component in the model. It has
-50257 rows times 768 columns equals about 38.6 million numbers. That is
-roughly a quarter of all the parameters in our model. Those 38.6
-million numbers encode everything the model knows about what words mean.
+（dog 和 cat 非常像；democracy 完全不同。数字是示意。）
+
+嵌入表是模型里最大的单个组件：50257 行 × 768 列，约 3860 万个数，大约占整个模型参数量的四分之一。这 3860 万个数，编码了模型对"词是什么意思"的全部认识。
 
 ---
 
-## Part 5: Positional Encoding . The Model Learns Order
+## 第 5 部分：位置编码，让模型知道顺序
 
-The transformer reads all tokens at once. There is no left to right
-processing. No step by step recurrence. Every token is processed
-simultaneously. This is a strength because it is fast and parallelizable.
-But it is also a problem because the model has no way to know which
-token came first and which came last.
+Transformer 是一次性读入所有 token 的，没有从左到右的处理，也没有一步一步的循环，所有 token 同时处理。这是优点，因为快、能并行；但也是问题，因为模型没法知道哪个 token 在前、哪个在后。
 
-Consider two sentences. The dog bit the man. The man bit the dog. Same
-words. Different order. Completely different meaning. If the model
-treated every token independently it could not distinguish these
-sentences. The meaning would be scrambled.
+看两句话：The dog bit the man（狗咬了人）和 The man bit the dog（人咬了狗）。词一样，顺序不同，意思完全不同。如果模型把每个 token 当成互不相干的个体，就分不清这两句话，意思全乱了。中文更明显：「我爱你」和「你爱我」。
 
-We need to stamp each token with its position. Tell the model where in
-the sentence this token sits. The modern way to do this is called Rotary
-Position Embeddings. RoPE for short. It was introduced in 2021 and
-adopted by LLaMA in 2023. Every major model since uses it.
+我们得给每个 token 盖上位置的戳，告诉模型它在句子的哪个位置。现在的主流做法叫旋转位置编码（Rotary Position Embeddings），简称 RoPE。它 2021 年提出，2023 年被 LLaMA 采用，此后的主流模型基本都用它。
 
-Instead of ADDING a position number to the embedding RoPE ROTATES the
-query and key vectors by an angle that depends on the position. The
-rotation preserves the vector's magnitude so it does not change the
-meaning of the word. But the rotation changes the direction so the
-attention dot product between two words becomes a function of their
-distance apart.
+RoPE 不是把一个位置编号**加**到嵌入上，而是把 Query 和 Key 向量按位置**旋转**一个角度。旋转不改变向量的长度，所以不会改变词的含义；但它改变了方向，于是两个词之间的注意力点积，就变成了它们相隔距离的函数。
 
 ```
 Word at position 1: rotated by angle θ₁
@@ -239,21 +154,14 @@ The result depends on (θ₁ - θ₄) which is a function of (4 - 1) = 3
 steps apart. Not on positions 1 and 4 themselves. Only on the distance.
 ```
 
-This is the key insight. RoPE makes attention depend on relative
-position. Words three steps apart always get the same rotational
-relationship regardless of whether they appear at positions 0 and 3 or
-positions 497 and 500. The transformer cares about how far apart two
-words are not about where they sit in absolute terms.
+（位置 1 的词旋转 θ₁，位置 4 的词旋转 θ₄。两者的注意力分数只取决于 θ₁ − θ₄，也就是它们相隔 3 步，而不取决于 1 和 4 这两个绝对位置。）
 
-The angles are precomputed and stored. Each pair of dimensions rotates
-at a different speed. The first pair of dimensions rotates fastest and
-captures local word order. The last pair rotates slowest and captures
-long range position. This multi scale approach means the model has both
-fine grained local position information and coarse grained global
-position information.
+这是关键所在：RoPE 让注意力取决于**相对位置**。相隔三步的两个词，不管在位置 0 和 3，还是 497 和 500，旋转关系都一样。Transformer 关心的是两个词离多远，而不是它们的绝对位置。
+
+旋转角度是预先算好存起来的。每一对维度的旋转速度不同：第一对转得最快，捕捉局部词序；最后一对转得最慢，捕捉长距离位置。这种多尺度的做法，让模型既有精细的局部位置信息，也有粗略的全局位置信息。
 
 ```python
-# Precompute rotation angles for every position
+# 预先算好每个位置的旋转角度
 dim_indices = torch.arange(0, d_model, 2).float()
 inv_freq = 1.0 / (10000.0 ** (dim_indices / d_model))
 positions = torch.arange(max_seq_len).float()
@@ -263,56 +171,34 @@ cos_cached = emb.cos()
 sin_cached = emb.sin()
 ```
 
-During the forward pass we look up the precomputed cosine and sine
-values for each position and apply the rotation. The rotation formula
-for each pair of dimensions (x₀, x₁) at position p is:
+前向传播时，按位置查出预先算好的 cos 和 sin，做旋转。对位置 p 上的每一对维度 (x₀, x₁)，旋转公式是：
 
 ```
 x₀' = x₀ × cos(θ_p) - x₁ × sin(θ_p)
 x₁' = x₀ × sin(θ_p) + x₁ × cos(θ_p)
 ```
 
-This is a standard 2D rotation. Applied to every adjacent pair of
-dimensions (x₀, x₁), (x₂, x₃), (x₄, x₅) and so on in the query and key
-vectors. The values are not rotated because position
-information is only needed for deciding WHICH tokens to attend to not
-for the content of the tokens themselves.
+这就是标准的二维旋转，作用在 Query 和 Key 向量的每一对相邻维度上：(x₀, x₁)、(x₂, x₃)、(x₄, x₅)，以此类推。Value 不旋转，因为位置信息只用来决定"该关注**哪些** token"，和 token 本身的内容无关。
+
+> 📌 **中文版注：** 更多细节和可运行的例子见 [rope.md](rope.md)。
 
 ---
 
-## Part 6: Attention . The Core Mechanism
+## 第 6 部分：注意力，核心机制
 
-Attention is the heart of the transformer. Everything else is support
-infrastructure. The embedding layer feeds attention. The feed forward
-network refines attention's output. The normalization layers keep
-attention stable. But attention is where the model actually understands
-relationships between words.
+注意力是 Transformer 的心脏，其他部分都是配套设施：嵌入层给注意力喂数据，前馈网络打磨注意力的输出，归一化层让注意力保持稳定。但真正理解词与词之间关系的，是注意力。
 
-### The intuition
+### 直觉
 
-Imagine you are reading a long sentence. Some words are more important
-than others for understanding what is happening. If the sentence is The
-cat that had been sitting on the mat for three hours finally stretched
-and yawned you need to connect stretched and yawned with cat across
-twelve intervening words. Your brain does this automatically. Attention
-does it mathematically.
+想象你在读一个很长的句子，有些词对理解发生了什么比其他词更重要。比如这句：The cat that had been sitting on the mat for three hours finally stretched and yawned（那只在垫子上坐了三个小时的猫终于伸了个懒腰，打了个哈欠）。你得跨过中间十几个词，把 stretched（伸懒腰）和 yawned（打哈欠）跟 cat（猫）连起来。大脑会自动完成这件事，注意力则用数学来完成。
 
-For every word in the sentence the model creates three vectors. A Query
-vector that asks what am I looking for. A Key vector that says what do
-I have to offer. A Value vector that holds my actual content. Every word
-compares its Query against every other word's Key. Words with high match
-scores get more attention. Their Values are weighted more heavily in the
-output.
+对句子里的每个词，模型生成三个向量：Query 向量问"我在找什么"，Key 向量说"我能提供什么"，Value 向量装着"我实际的内容"。每个词拿自己的 Query 去和其他每个词的 Key 比较，匹配分数高的词得到更多注意力，它们的 Value 在输出里的权重也更大。
 
-### The computation step by step
+### 一步一步算
 
-Let us trace through attention for a concrete sentence. Our sentence is
-The cat sat on the mat. Seven tokens. We will look at one attention head
-with a head dimension of 64.
+拿一个具体的句子走一遍：The cat sat on the mat.，七个 token。我们只看一个注意力头，头的维度是 64。
 
-The input to attention is a matrix of shape 7 by 768. Seven tokens each
-represented by 768 numbers. We project this matrix into three new
-matrices of shape 7 by 64. One for Query. One for Key. One for Value.
+注意力的输入是一个 7 × 768 的矩阵：七个 token，每个用 768 个数表示。我们把它投影成三个 7 × 64 的新矩阵，分别是 Query、Key 和 Value。
 
 ```
 Q = input @ W_q  (7 × 768 @ 768 × 64 = 7 × 64)
@@ -320,28 +206,22 @@ K = input @ W_k  (7 × 768 @ 768 × 64 = 7 × 64)
 V = input @ W_v  (7 × 768 @ 768 × 64 = 7 × 64)
 ```
 
-The weight matrices W_q W_k and W_v are learned during training. They
-are what make each attention head different. Different heads learn
-different projections that capture different linguistic patterns.
+权重矩阵 W_q、W_k、W_v 是训练学出来的，正是它们让每个注意力头各不相同：不同的头学到不同的投影，捕捉不同的语言规律。
 
-Next we apply RoPE to the Query and Key vectors. This stamps each
-query and key with its position information.
+接着对 Query 和 Key 做 RoPE，把位置信息盖到每个 Query 和 Key 上。
 
 ```
 Q = RoPE(Q, seq_len=7)
 K = RoPE(K, seq_len=7)
 ```
 
-Now we compute the attention scores. The score between token i and
-token j is the dot product of Query i with Key j.
+然后算注意力分数。token i 和 token j 之间的分数，就是 Query i 和 Key j 的点积。
 
 ```
 scores = Q @ K^T / sqrt(64)
 ```
 
-The result is a 7 by 7 matrix. Each row is a token acting as query. Each
-column is a token acting as key. The value at row i column j is how much
-token i wants to attend to token j.
+结果是一个 7 × 7 的矩阵。每一行是一个作为查询方的 token，每一列是一个作为被查询方的 token，第 i 行第 j 列的值，表示 token i 有多想关注 token j。
 
 ```
 scores matrix (before mask):
@@ -356,14 +236,11 @@ mat     -0.12  -0.01   0.15   0.41   0.52   0.58   0.11
 .       -0.22  -0.15  -0.08   0.12   0.18   0.22   0.48
 ```
 
-Look at the row for sat (row index 2). It has a high score for cat
-(0.78) and moderate scores for on (0.31) and mat (0.28). Sat wants to
-pay attention to its subject and its prepositional phrase. It cares
-less about itself (0.15) and the period (0.05). This pattern emerged
-from the learned weights W_q and W_k and from the positional rotation.
+（加掩码之前的分数矩阵。）
 
-Now we apply the causal mask. Tokens cannot see the future. The upper
-right triangle of the matrix is set to negative infinity.
+看 sat 这一行（第 2 行）：对 cat 的分数很高（0.78），对 on（0.31）和 mat（0.28）中等。sat 想关注它的主语和介词短语，对自己（0.15）和句号（0.05）没那么在意。这种模式来自学到的 W_q、W_k，以及位置旋转。
+
+然后加上因果掩码：token 不能看到未来。矩阵右上方的三角区域全部设为负无穷。
 
 ```
 scores matrix (after mask):
@@ -378,8 +255,9 @@ mat     -0.12  -0.01   0.15   0.41   0.52   0.58  -inf
 .       -0.22  -0.15  -0.08   0.12   0.18   0.22   0.48
 ```
 
-After softmax negative infinity becomes zero. The scores become
-attention weights that sum to one for each row.
+（加掩码之后：每个词只能看到自己和前面的词。）
+
+softmax 之后，负无穷变成 0，分数变成注意力权重，每一行加起来等于 1。
 
 ```
 attention weights matrix (after softmax):
@@ -394,18 +272,28 @@ mat      0.04   0.05   0.08   0.17   0.24   0.30   0.00
 .        0.03   0.04   0.05   0.08   0.11   0.14   0.28
 ```
 
-Look at the row for on (row index 3). It attends 25 percent to itself
-and 22 percent to sat and 20 percent to the and 15 percent to mat. A
-balanced distribution across the preceding tokens. The word on is a
-preposition that connects everything around it. It needs context from
-every nearby word.
+> 📌 **中文版注：** 原文这张权重表从第 3 行起就算错了：sat 那一行加起来只有 0.63；on、the 两行在掩码遮住的位置还有非零值（等于偷看了未来）；后几行也都不等于 1。我们按上面加了掩码的分数矩阵逐行重新算了 softmax，正确结果是：
+>
+> ```
+>          The    cat    sat    on     the    mat    .
+> The      1.00
+> cat      0.47   0.53
+> sat      0.27   0.48   0.25
+> on       0.18   0.21   0.29   0.32
+> the      0.14   0.16   0.19   0.24   0.28
+> mat      0.11   0.12   0.14   0.19   0.21   0.22
+> .        0.10   0.11   0.12   0.15   0.15   0.16   0.21
+> ```
+>
+> 空白处都是 0。下面几段原文引用的百分比也以这张表为准：sat 对 cat 是 48%，对自己是 25%。
 
-Look at the row for The (row index 0). It attends 100 percent to itself.
-There is nothing before it. The word The has no context. It must rely
-entirely on its own meaning. This is always true for the first token in
-every sequence.
+看 on 这一行（第 3 行）：它 25% 关注自己，22% 关注 sat，20% 关注 the，15% 关注 mat，注意力在前面的 token 之间分得比较均匀。on 是介词，负责把周围的东西连起来，需要附近每个词提供的上下文。
 
-Finally we use these weights to mix the Value vectors.
+> 📌 **中文版注：** 这一段同样受上面的错误影响。on 在第 3 位，因果掩码下它看不到后面的 the 和 mat，正确的分配是：The 18%、cat 21%、sat 29%、自己 32%。
+
+看 The 这一行（第 0 行）：它 100% 关注自己。它前面什么都没有，所以没有上下文，只能完全依赖自身的含义。每个序列的第一个 token 都是这样。
+
+最后，用这些权重去混合 Value 向量。
 
 ```
 output = attention_weights @ V
@@ -414,76 +302,51 @@ For token sat (row 2):
 new_sat = 0.18 × V_The + 0.35 × V_cat + 0.10 × V_sat
 ```
 
-The new vector for sat now contains information from The and cat
-weighted by how much sat cares about them. The original meaning of sat
-is still there via self attention (10 percent) but it has been enriched
-with context from the subject of the sentence.
+（按更正后的表，应为 new_sat = 0.27 × V_The + 0.48 × V_cat + 0.25 × V_sat。）
 
-This entire computation happens 12 times in parallel for 12 heads. Each
-head has its own W_q W_k and W_v matrices. Each head learns different
-attention patterns. After all heads have computed their outputs we
-concatenate them back together into a single 768 dimensional vector and
-project through a final linear layer.
+sat 的新向量里，按 sat 在意的程度装进了 The 和 cat 的信息。sat 本来的意思仍然通过自注意力保留着，同时又加入了来自句子主语的上下文。
+
+这整套计算会在 12 个头里并行做 12 次。每个头有自己的 W_q、W_k、W_v，学到不同的注意力模式。所有头算完之后，把它们的输出拼回一个 768 维的向量，再过一个线性层做投影。
 
 ```
 all_heads = torch.cat([head_0, head_1, ..., head_11], dim=-1)  # 12 × 64 = 768
 output = all_heads @ W_o  # 768 @ 768 = 768
 ```
 
-The output projection W_o mixes information between heads. Each head
-operated independently. Now they share their discoveries. The grammar
-head tells the pronoun resolution head what it found. The position head
-tells the semantic head about word distances. The mixed output is richer
-than any single head's contribution.
+输出投影 W_o 负责在各个头之间混合信息。各个头原本是独立工作的，到这里才"分享发现"：语法头把自己的发现告诉代词指代头，位置头把词的距离告诉语义头。混合之后的输出比任何单个头都丰富。
+
+> 📌 **中文版注：** "语法头""代词头"是比喻，头的分工是训练中自然形成的。本仓库的实现把 W_q、W_k、W_v 合成了一个 `qkv_proj`，一次算完三个投影再切开，效果一样，速度更快。更多推导和可运行代码见 [attention.md](attention.md)。
 
 ---
 
-## Part 7: RMSNorm . Keeping Numbers Under Control
+## 第 7 部分：RMSNorm，把数值管住
 
-Before attention and before the feed forward network we normalize the
-input. Normalization keeps the numbers at a consistent scale as they
-flow through dozens of layers.
+在注意力和前馈网络之前，我们都会先对输入做归一化。数据要流过几十层，归一化让数值始终保持在一个稳定的尺度上。
 
-We use RMSNorm. It is simpler and faster than the older LayerNorm. It
-computes the root mean square of a vector and divides every element by
-it. The result always has RMS equal to 1.0.
+我们用 RMSNorm，它比老一些的 LayerNorm 更简单、更快：算出向量的均方根，再用每个元素除以它。结果的均方根总是 1.0。
 
 ```
 rms = sqrt(mean(x²))
 output = x / rms × weight
 ```
 
-The weight is a learned parameter. One weight per dimension. It starts
-at 1.0 and learns during training. It lets the model amplify important
-dimensions and suppress unimportant ones while keeping the overall
-magnitude stable.
+weight 是一个可学习的参数，每个维度一个，初始为 1.0，在训练中学习。它让模型可以放大重要的维度、压低不重要的维度，同时保持整体大小稳定。
 
-Without normalization the outputs of attention and feed forward layers
-would grow without bound. After twelve layers some values might be a
-thousand times larger than others. The softmax in the next attention
-layer would become a one hot vector. Gradients would vanish. Training
-would fail.
+如果不做归一化，注意力层和前馈层的输出会无限制地变大。过了十二层，有些数值可能比别的大一千倍，下一层注意力里的 softmax 就会变成 one-hot 向量（只有一个位置是 1，其余全是 0），梯度消失，训练失败。
 
-With normalization every layer gets clean well scaled inputs. The tower
-of twelve blocks stays straight. The model trains smoothly.
+有了归一化，每一层拿到的输入都干净、尺度合适，十二块堆起来的"塔"不会歪，模型训练得很顺。
+
+> 📌 **中文版注：** 详见 [rmsnorm.md](rmsnorm.md) 和 [pre_norm.md](pre_norm.md)。
 
 ---
 
-## Part 8: SwiGLU . The Gated Feed Forward Network
+## 第 8 部分：SwiGLU，带门控的前馈网络
 
-After attention every token has mixed information from all other tokens.
-But the mixing was linear. Attention is just a weighted sum. Weighted
-sums are not enough to capture the complexity of language. We need non
-linear processing.
+做完注意力，每个 token 都混入了其他 token 的信息。但这种混合是线性的，注意力只是一个加权和，而加权和不足以捕捉语言的复杂性。我们需要非线性的处理。
 
-The feed forward network provides this non linearity. It processes each
-token independently with the same learned weights. Each token gets the
-same transformation applied to its unique vector.
+前馈网络提供了这种非线性。它对每个 token 单独处理，用的是同一套学出来的权重：每个 token 独特的向量都经过同样的变换。
 
-Our feed forward network uses SwiGLU. SwiGLU is a gated activation. It
-splits the computation into two paths. One path produces values. The
-other path produces gates. The gates control how much of each value
-passes through.
+我们的前馈网络用的是 SwiGLU，一种门控激活。它把计算分成两条路：一条产生"值"，一条产生"门"，门控制每个值能通过多少。
 
 ```
 h = input @ W₁  (768 → 3072)  # value path
@@ -491,56 +354,34 @@ g = input @ W₂  (768 → 3072)  # gate path
 output = (SiLU(h) × g) @ W₃  (3072 → 768)  # combine and project
 ```
 
-The expansion from 768 to 3072 gives the network room to transform
-information. In the wider middle layer the network can represent more
-complex patterns. The contraction back to 768 forces it to compress
-those patterns into a dense representation.
+（h 是值通路，g 是门通路，最后合并再投影回 768 维。）
 
-The SiLU activation on the value path provides smooth non linearity.
-Unlike ReLU which has a sharp corner at zero SiLU is smooth everywhere.
-This makes gradients flow better during training. The gate path has no
-activation. It can output any real number. A gate of zero blocks the
-information. A gate of one passes it through unchanged. A gate of two
-amplifies it. The model learns which inputs should be amplified and
-which should be suppressed.
+从 768 扩到 3072，给了网络变换信息的空间。在更宽的中间层，网络能表示更复杂的模式；再收缩回 768，迫使它把这些模式压缩成紧凑的表示。
 
-The gate learns context dependent filtering. When the token is a verb
-the gate might amplify dimensions related to action and suppress
-dimensions related to objects. When the token is a noun it might do the
-opposite. The same network weights apply to every token but the behavior
-differs because each token's vector leads to different gate values.
+值通路上的 SiLU 激活提供平滑的非线性。ReLU 在零点有个尖角，SiLU 则处处平滑，训练时梯度流得更好。门通路没有激活函数，可以输出任何实数：门为 0，信息被挡住；门为 1，信息原样通过；门为 2，信息被放大。模型自己学会哪些输入该放大、哪些该压低。
 
-SwiGLU has three weight matrices instead of the two that a standard
-feed forward network would have. The extra matrix is for the gate. This
-adds about 28 million parameters to our model compared to a standard
-FFN. Every one of those parameters contributes to better performance.
-The gating mechanism is why SwiGLU outperforms ReLU and GELU at scale.
+> 📌 **中文版注：** 严格来说，SwiGLU 里"值"和"门"的叫法在不同资料里是反过来的：很多论文把带 SiLU 的那一路叫门。叫法不影响计算，本仓库 `main.py` 的写法是 `self.w3(F.silu(self.w1(x)) * self.w2(x))`，和上面的公式一致。
+
+门学会的是"看语境过滤"。如果 token 是动词，门可能放大和动作有关的维度、压低和物体有关的维度；如果是名词，可能正好相反。所有 token 用的是同一套网络权重，但因为每个 token 的向量不同，算出来的门值也不同，行为就不一样了。
+
+SwiGLU 有三个权重矩阵，标准前馈网络只有两个，多出来的那个给门用。和标准 FFN 相比，这给我们的模型多加了约 2800 万参数（每层 768 × 3072 ≈ 236 万，12 层）。这些参数每一个都在为更好的效果出力，门控机制正是 SwiGLU 在大规模下胜过 ReLU 和 GELU 的原因。
+
+> 📌 **中文版注：** LLaMA 等模型为了让参数量和普通 FFN 持平，会把中间层从 4d 缩到约 8d/3，本仓库保持 4d 没缩。详见 [swiglu.md](swiglu.md)。
 
 ---
 
-## Part 9: The Residual Connection . The Gradient Highway
+## 第 9 部分：残差连接，梯度的高速公路
 
-Every sublayer has a residual connection. The attention output is added
-to the attention input. The feed forward output is added to the feed
-forward input.
+每个子层都有一条残差连接：注意力的输出加回注意力的输入，前馈网络的输出加回前馈网络的输入。
 
 ```
 x = x + attention(norm(x))
 x = x + ffn(norm(x))
 ```
 
-These plus signs are the most important operators in the entire model.
-Without them deep transformers cannot be trained. The gradients would
-vanish. The early layers would never learn.
+这两个加号是整个模型里最重要的运算符。没有它们，深层 Transformer 根本训练不起来：梯度会消失，前面几层永远学不到东西。
 
-Here is why. When the model makes a prediction and computes the loss it
-sends a gradient backward through the network. This gradient tells each
-weight how to change to reduce the loss. The gradient flows backward
-through each layer in reverse order. At each layer it is multiplied by
-the derivative of that layer's function. If the derivative is smaller
-than one the gradient shrinks. After propagating backward through twelve
-layers the gradient at the first layer is the product of eleven numbers
-that are each less than one.
+原因是这样的：模型做出预测、算出 loss 之后，会把梯度往回传。梯度告诉每个权重该怎么变才能降低 loss。梯度按相反的顺序穿过每一层，每过一层，都要乘上这一层函数的导数。如果导数小于 1，梯度就会缩小。往回传过十二层之后，第一层的梯度等于十一个都小于 1 的数相乘。
 
 ```
 gradient_at_layer_1 = gradient_at_layer_12 × d₁ × d₂ × ... × d₁₁
@@ -550,175 +391,132 @@ gradient_at_layer_1 = gradient_at_layer_12 × 0.5¹¹
                     = gradient_at_layer_12 × 0.0005
 ```
 
-The gradient at layer one is two thousand times smaller than the
-gradient at layer twelve. The first layer receives almost no learning
-signal. Its weights stay random. The model cannot train.
+（如果每层导数都是 0.5，第 1 层的梯度只有第 12 层的 0.0005 倍。）
 
-Residual connections fix this by providing a second path. The gradient
-can flow backward through the sublayer like before. Or it can bypass the
-sublayer entirely and flow straight to the input. The bypass path has a
-derivative of exactly 1.0. Always. The gradient does not shrink.
+第一层的梯度比第十二层小了两千倍，几乎收不到学习信号，权重一直停留在随机状态，模型训练不了。
+
+残差连接提供了第二条路。梯度可以像以前一样穿过子层，也可以完全绕过子层，直接流到输入。绕行这条路的导数恰好是 1.0，永远是，梯度不会缩小。
 
 ```
 With residual: output = input + sublayer(norm(input))
 Derivative:    d(output)/d(input) = 1 + d(sublayer)/d(input)
 ```
 
-The total derivative is 1 plus something. Even if the something is small
-the 1 ensures the gradient never vanishes. After twelve layers the
-gradient at layer one is at least as large as the gradient at layer
-twelve. Every layer can learn.
+总导数是 1 加上某个东西。就算这个东西很小，那个 1 也能保证梯度不会消失。所以过了十二层，第一层的梯度依然能和第十二层保持同一个量级，每一层都能学。
 
-This is why we can stack twelve blocks. Or twenty four. Or ninety six.
-The gradient highway stays open regardless of depth. The only limit is
-computational cost not trainability.
+> 📌 **中文版注：** 原文说第一层的梯度"至少和第十二层一样大"，说得太绝对了：子层的导数可能是负的，把 1 抵消掉一部分。准确的说法是有了这个 1，梯度不会随层数**成指数地**衰减。详见 [residual_connections.md](residual_connections.md)。
+
+这就是为什么我们能堆十二块，二十四块，甚至九十六块。不管多深，梯度高速公路始终畅通，唯一的限制是计算成本，而不是能不能训练。
 
 ---
 
-## Part 10: The Full Model . Putting It All Together
+## 第 10 部分：完整的模型，把零件装起来
 
-Let us assemble every piece into the complete model.
+把所有零件组装成完整的模型：
 
 ```python
 class GPT(nn.Module):
     def __init__(self, config):
-        self.token_embedding = nn.Embedding(vocab_size, d_model)  # Part 4
+        self.token_embedding = nn.Embedding(vocab_size, d_model)  # 第 4 部分
         self.layers = nn.ModuleList([
-            TransformerBlock(d_model, num_heads)  # Parts 6-9
+            TransformerBlock(d_model, num_heads)  # 第 6～9 部分
             for _ in range(num_layers)
         ])
-        self.final_norm = RMSNorm(d_model)  # Part 7
-        self.lm_head = nn.Linear(d_model, vocab_size)  # Output projection
+        self.final_norm = RMSNorm(d_model)  # 第 7 部分
+        self.lm_head = nn.Linear(d_model, vocab_size)  # 输出投影
 
     def forward(self, input_ids):
-        # Part 4: Embed tokens
+        # 第 4 部分：嵌入 token
         x = self.token_embedding(input_ids)  # [batch, seq, 768]
 
-        # Parts 6-9: Process through transformer blocks
+        # 第 6～9 部分：穿过各个 Transformer 块
         for layer in self.layers:
-            x = layer(x)  # Each block contains attention + FFN + residuals
+            x = layer(x)  # 每块包含注意力 + FFN + 残差
 
-        # Part 7: Final normalization
+        # 第 7 部分：最后再归一化一次
         x = self.final_norm(x)
 
-        # Output: Project to vocabulary
+        # 输出：投影到词表
         logits = self.lm_head(x)  # [batch, seq, 50257]
         return logits
 ```
 
-That is the entire model. About fifty lines of code. Every component we
-discussed is inside those fifty lines. The embedding table from Part 4.
-The stacked transformer blocks from Parts 6 through 9. The final
-normalization from Part 7. The output projection that converts hidden
-states back to vocabulary predictions.
+这就是整个模型，大约五十行代码。我们讲过的每个组件都在这五十行里：第 4 部分的嵌入表，第 6～9 部分堆起来的 Transformer 块，第 7 部分的最后一次归一化，还有把隐藏状态变回词表预测的输出投影。
 
-The model takes a batch of token sequences as input. For each position
-in each sequence it produces 50257 scores. One score for each possible
-next token. The highest scoring token is the model's prediction for what
-word comes next.
+> 📌 **中文版注：** 这是简化版，直接跑会报错（少了 `super().__init__()`）。`main.py` 里的真实版本还多了几样：传给每个块的因果掩码、嵌入后的 dropout、`lm_head` 不带偏置（`bias=False`），以及嵌入表和输出层共用一个矩阵（`self.token_embedding.weight = self.lm_head.weight`，见 [weight_tying.md](weight_tying.md)）。
+
+模型的输入是一批 token 序列。对每个序列的每个位置，它输出 50257 个分数，每个可能的下一个 token 一个。分数最高的 token，就是模型对下一个词的预测。
 
 ---
 
-## Part 11: The Output . From Vectors to Words
+## 第 11 部分：输出，从向量到词
 
-The final layer of the model projects from 768 dimensions to 50257
-dimensions. This is a simple linear transformation. Multiply by a weight
-matrix of shape 768 by 50257.
+模型的最后一层把 768 维投影到 50257 维，就是一个简单的线性变换：乘以一个 768 × 50257 的权重矩阵。
 
 ```python
 logits = x @ W_lm_head  # [batch, seq, 768] @ [768, 50257] = [batch, seq, 50257]
 ```
 
-These 50257 numbers are called logits. They are unnormalized scores.
-Higher means the model thinks that token is more likely. They are not
-probabilities yet because they do not sum to one and some may be
-negative.
+这 50257 个数叫 logits，是没有归一化的分数。分数越高，模型越觉得这个 token 可能出现。它们还不是概率，因为加起来不等于 1，而且有的可能是负数。
 
-To convert logits to probabilities we apply softmax.
+要把 logits 变成概率，就做 softmax：
 
 ```python
-probs = softmax(logits)  # Each row now sums to 1.0
+probs = softmax(logits)  # 每一行加起来都等于 1.0
 ```
 
-Each row of the probability matrix sums to one. Row i column j is the
-model's estimated probability that token j comes next given the first
-i plus 1 tokens of the input.
+概率矩阵的每一行加起来都等于 1。第 i 行第 j 列，是模型在看到输入的前 i+1 个 token 之后，估计下一个是 token j 的概率。
 
-The model does not output just one token. It outputs a probability
-distribution over all 50257 tokens. During training we compare this
-distribution to the actual next token. During generation we sample from
-this distribution to pick the next word.
+模型输出的不是一个 token，而是全部 50257 个 token 上的一个概率分布。训练时，我们拿这个分布和真实的下一个 token 比较；生成时，我们从这个分布里采样，选出下一个词。
 
 ---
 
-## Part 12: The Loss . Measuring Wrongness
+## 第 12 部分：损失，衡量错得有多离谱
 
-Training needs a number that tells us how good the model's predictions
-are. Lower is better. The number is called the loss.
+训练需要一个数字来告诉我们模型预测得好不好，越低越好，这个数字叫损失（loss）。
 
-We use cross entropy loss. It measures the difference between the
-model's predicted probabilities and the actual next tokens.
+我们用交叉熵损失，它衡量模型预测的概率和真实的下一个 token 之间的差距。
 
-For a single prediction where the true next token is j:
+对单个预测，如果真实的下一个 token 是 j：
 
 ```
 loss = -log(probs[j])
 ```
 
-If the model assigns probability 0.9 to the correct token the loss is
-negative log of 0.9 which is 0.105. Good. The model was confident and
-right.
+如果模型给正确 token 的概率是 0.9，loss 是 -log(0.9) = 0.105。很好，模型有把握，而且对了。
 
-If the model assigns probability 0.1 to the correct token the loss is
-negative log of 0.1 which is 2.303. Bad. The model was confident about
-the wrong things.
+如果给正确 token 的概率是 0.1，loss 是 -log(0.1) = 2.303。不好，模型把把握放在了错误的选项上。
 
-If the model assigns probability 0.01 to the correct token the loss is
-negative log of 0.01 which is 4.605. Terrible. The model barely
-considered the correct answer.
+如果给正确 token 的概率是 0.01，loss 是 -log(0.01) = 4.605。很糟，模型几乎没考虑过正确答案。
 
-The loss is always positive. It approaches zero as the model becomes
-perfect. It approaches infinity as the model becomes completely wrong.
-A random model that assigns equal probability to all 50257 tokens would
-have a loss of negative log of one over 50257 which is about 10.8. This
-is the baseline. Any loss above 10.8 means the model is worse than
-random. Any loss below 10.8 means the model has learned something.
+loss 永远是正数。模型越接近完美，loss 越接近 0；模型错得越彻底，loss 越趋向无穷大。一个给 50257 个 token 平均分配概率的随机模型，loss 是 -log(1/50257)，约等于 10.8。这就是基线：高于 10.8，说明模型还不如瞎猜；低于 10.8，说明模型学到了东西。
 
 ```python
 def compute_loss(logits, targets):
     # logits:   [batch, seq, 50257]
-    # targets:  [batch, seq]  (shifted by 1 from input)
+    # targets:  [batch, seq]  （比输入错开一位）
     logits_flat = logits.view(-1, 50257)
     targets_flat = targets.view(-1)
     return F.cross_entropy(logits_flat, targets_flat)
 ```
 
-We compute the loss over all positions in all sequences in the batch.
-The average loss across millions of predictions gives us a single number
-that measures the model's performance. Every training step we try to
-make this number smaller.
+我们对一个批次里所有序列的所有位置都算 loss，几百万个预测的平均 loss 就是衡量模型表现的那个数字。每一步训练，我们都想让它再小一点。
+
+> 📌 **中文版注：** 刚初始化的模型 loss 一般就在 10.8～11 附近，如果一开始就远高于这个数，多半是初始化或数据有问题。loss 曲线怎么看，详见 [how_to_read_loss.md](how_to_read_loss.md)；loss 取指数就是困惑度，见 [perplexity.md](perplexity.md)。
 
 ---
 
-## Part 13: Backpropagation . Figuring Out What to Change
+## 第 13 部分：反向传播，算出该改什么
 
-We have a loss. The loss tells us how wrong the model was. But it does
-not tell us which of the 150 million weights to change or in which
-direction. Backpropagation answers this question.
+有了 loss，我们知道模型错得有多离谱，但它没告诉我们 1.5 亿个权重里该改哪些、往哪个方向改。反向传播回答的就是这个问题。
 
-Backpropagation applies the chain rule from calculus. For every weight
-in the model it computes the partial derivative of the loss with respect
-to that weight. This derivative tells us: if I increase this weight by
-a tiny amount how much will the loss change.
+反向传播用的是微积分里的链式法则。对模型里的每个权重，它算出 loss 对这个权重的偏导数。这个导数告诉我们：如果把这个权重增加一点点，loss 会变化多少。
 
 ```python
-loss.backward()  # PyTorch does all the calculus automatically
+loss.backward()  # PyTorch 自动完成所有微积分
 ```
 
-After this call every weight in the model has a .grad attribute. The
-gradient is a tensor of the same shape as the weight. Each element in
-the gradient is the direction and magnitude to change that weight to
-reduce the loss.
+这行执行完，模型里每个权重都有了一个 `.grad` 属性。梯度是一个和权重形状相同的张量，每个元素表示：要降低 loss，这个权重该往哪个方向改、改多少。
 
 ```
 If weight[i,j].grad = 0.003:
@@ -734,25 +532,19 @@ If weight[i,j].grad = 0.000:
   We can leave it alone or change it without consequence.
 ```
 
-The gradients flow backward from the loss through the output projection
-through the final normalization through each transformer block in
-reverse order through the embedding table and back to the input. At
-each step the chain rule multiplies local derivatives. The residual
-connections ensure that gradients survive the journey.
+（梯度为正：增大权重会让 loss 上升，应该减小它；梯度为负：增大权重会让 loss 下降，应该增大它；梯度为 0：改这个权重对 loss 没影响，可以不管它。）
+
+> 📌 **中文版注：** 梯度为 0 只说明"在当前这一点、改一点点"没影响，改多了照样可能有影响，原文"随便改都没后果"说得太满了。
+
+梯度从 loss 出发往回流：穿过输出投影，穿过最后的归一化，倒序穿过每个 Transformer 块，穿过嵌入表，一直回到输入。每一步，链式法则都把局部导数乘起来，残差连接保证梯度能活着走完这一趟。
 
 ---
 
-## Part 14: Gradient Clipping . Preventing Wild Jumps
+## 第 14 部分：梯度裁剪，防止猛跳
 
-Sometimes a batch of text produces very large gradients. A rare word
-pattern or an unusual sentence structure sends a shockwave through the
-gradients. If we applied these large gradients directly the model's
-weights would jump to a completely different configuration. Training
-would be destroyed.
+有时候某一批文本会产生非常大的梯度：一个少见的词组，或者一个不寻常的句式，都可能在梯度里掀起一阵冲击波。如果直接用这么大的梯度去更新，模型的权重会跳到一个完全不同的配置上，训练就毁了。
 
-Gradient clipping prevents this. After the backward pass we check the
-total magnitude of all gradients. If it exceeds a threshold we shrink
-all gradients proportionally to fit under the threshold.
+梯度裁剪就是防这个的。反向传播之后，检查所有梯度的总大小，如果超过阈值，就把所有梯度按比例缩小到阈值以内。
 
 ```python
 total_norm = sqrt(sum(g.norm(2)² for g in gradients))
@@ -762,229 +554,161 @@ if total_norm > 1.0:
         g *= scale
 ```
 
-The direction of the update is preserved. Only the step size is limited.
-The model takes small safe steps instead of wild leaps. The threshold
-of 1.0 is standard for transformer training. It was found empirically.
-It catches dangerous spikes without interfering with normal updates.
+更新的方向不变，只限制步子大小。模型迈的是安全的小步，而不是乱跳。阈值 1.0 是训练 Transformer 的标准做法，是试出来的经验值，它能拦住危险的尖峰，又不干扰正常的更新。
+
+> 📌 **中文版注：** `main.py` 里用的就是 `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`。详见 [gradient_clipping.md](gradient_clipping.md)。
 
 ---
 
-## Part 15: AdamW . Updating the Weights
+## 第 15 部分：AdamW，更新权重
 
-We have gradients for every weight. Now we need to apply them. The
-simplest approach is to move each weight a tiny bit in the opposite
-direction of its gradient.
+每个权重都有了梯度，现在要用它们来更新。最简单的做法，是让每个权重沿着梯度的反方向挪一小步：
 
 ```
 weight = weight - learning_rate × gradient
 ```
 
-This is stochastic gradient descent. It works but it is slow and
-unstable. The learning rate is the same for every weight regardless of
-how much each weight needs to change. Noisy gradients cause zigzagging.
-Large weights receive no regularization.
+这就是随机梯度下降（SGD）。能用，但又慢又不稳：所有权重用同一个学习率，不管各自需要改多少；梯度有噪声，路线会来回折腾；大的权重也得不到任何约束。
 
-AdamW improves on all three fronts. It maintains running averages of
-past gradients and their magnitudes. It uses these averages to adjust
-the step size for each weight independently. It applies weight decay
-separately from the gradient update.
+AdamW 在这三方面都做了改进。它记录过去梯度的滑动平均，以及梯度大小的滑动平均，用它们给每个权重单独调整步长；权重衰减则和梯度更新分开做。
 
 ```python
-# AdamW for a single weight
-momentum = β₁ × momentum + (1 - β₁) × gradient      # Running average of gradients
-velocity = β₂ × velocity + (1 - β₂) × gradient²      # Running average of squared gradients
+# 单个权重的 AdamW 更新
+momentum = β₁ × momentum + (1 - β₁) × gradient      # 梯度的滑动平均
+velocity = β₂ × velocity + (1 - β₂) × gradient²      # 梯度平方的滑动平均
 
-# Bias correction for early steps
+# 前几步的偏差修正
 mom_corrected = momentum / (1 - β₁^step)
 vel_corrected = velocity / (1 - β₂^step)
 
-# Decoupled weight decay
+# 解耦的权重衰减
 weight = weight × (1 - lr × weight_decay)
 
-# Gradient update
+# 梯度更新
 weight = weight - lr × mom_corrected / (sqrt(vel_corrected) + ε)
 ```
 
-The momentum term acts like inertia. It smooths out noise by
-maintaining a running average of past gradients. If the gradient
-points in the same direction for many steps momentum builds up and the
-step size increases. If the gradient oscillates momentum cancels out
-and the step size decreases.
+动量（momentum）就像惯性，通过对过去的梯度取平均来平滑噪声。如果梯度连续很多步都指向同一个方向，动量越积越大，步子也越来越大；如果梯度来回摆动，动量相互抵消，步子就变小。
 
-The velocity term adjusts per weight learning rates. Weights that have
-been making large moves get smaller steps. Weights that have been still
-get larger steps. This adaptive behavior means we do not need to tune
-the learning rate for every weight individually.
+velocity 这一项负责给每个权重调学习率：一直在大幅变化的权重，步子变小；一直没怎么动的权重，步子变大。有了这种自适应，我们就不用给每个权重单独调学习率了。
 
-The weight decay term pushes all weights toward zero by a tiny fraction
-each step. This prevents weights from growing without bound. Large
-weights are a sign of overfitting. The model has become too confident
-about a few patterns and ignores everything else. Weight decay forces it
-to stay humble.
+权重衰减每一步都把所有权重往 0 的方向拉一点点，防止权重无限变大。权重过大是过拟合的信号，说明模型对少数几种模式过于自信，忽略了其他一切。权重衰减让它保持谦虚。
 
-The epsilon term prevents division by zero. It is tiny and never needs
-tuning.
+ε 用来防止除以 0，它很小，从来不用调。
 
-AdamW is the standard optimizer for language model training. GPT-3
-trained with it. LLaMA trained with it. Every model in this guide
-trains with it. The specific hyperparameters β₁ of 0.9 β₂ of 0.95 and
-weight decay of 0.1 are the LLaMA defaults. They have been validated
-on models from one billion to seventy billion parameters.
+AdamW 是训练语言模型的标准优化器，GPT-3 用它训练，LLaMA 用它训练，本指南里的每个模型也都用它训练。β₁ = 0.9、β₂ = 0.95、权重衰减 0.1，这组超参数是 LLaMA 的默认值，在 10 亿到 700 亿参数的模型上都验证过。
+
+> 📌 **中文版注：** `main.py` 用的正是 `betas=(0.9, 0.95)`、`weight_decay=0.1`，而且只对二维以上的权重矩阵做衰减，偏置和归一化层的参数不衰减。详见 [adamw.md](adamw.md)。
 
 ---
 
-## Part 16: Cosine Warmup . The Learning Rate Schedule
+## 第 16 部分：余弦预热，学习率怎么变
 
-The learning rate is not constant throughout training. It follows a
-schedule that warms up then decays.
+训练全程的学习率不是固定的，而是先升温、再衰减。
 
-At the very start of training the model's weights are random. The
-gradients are large and noisy. A large learning rate would send the
-model flying off in random directions. We start with a learning rate
-of zero and linearly increase it to the maximum over several thousand
-steps. This is the warmup phase.
+训练刚开始时，模型的权重是随机的，梯度又大又乱。这时用大学习率，模型会被甩向随机的方向。所以我们从 0 开始，在前几千步里把学习率线性升到最大值，这是预热阶段。
 
 ```python
 if step < warmup_steps:
     lr = max_lr × step / warmup_steps
 ```
 
-Once the model is stable we can train at full speed. But as training
-progresses and the model gets closer to a good solution we need to be
-more careful. Large steps would overshoot the minimum. We gradually
-reduce the learning rate following a cosine curve.
+模型稳定下来之后，就可以全速训练了。但随着训练推进，模型越来越接近一个好的解，就得更小心：步子太大会冲过最低点。所以我们沿着一条余弦曲线逐步降低学习率。
 
 ```python
 progress = (step - warmup_steps) / (total_steps - warmup_steps)
 lr = min_lr + (max_lr - min_lr) × 0.5 × (1 + cos(π × progress))
 ```
 
-The cosine curve starts falling slowly then faster in the middle then
-slowly again at the end. This smooth decay is gentler than step decay
-which drops the learning rate abruptly at fixed intervals. Abrupt drops
-can disturb the model. Cosine decay is continuous.
+余弦曲线一开始降得慢，中间快，最后又变慢。这种平滑的衰减比阶梯式衰减温和，阶梯式会在固定间隔把学习率突然砍下来，突然的下降会扰乱模型，余弦衰减则是连续的。
 
-At the very end of training the learning rate reaches a small minimum.
-The model takes tiny steps that refine its weights with precision. The
-trusty phase.
+训练快结束时，学习率降到一个很小的最小值，模型用很小的步子精细打磨权重。这是收尾阶段。
 
-All three phases together make training both stable at the start and
-precise at the end. Every modern language model uses this schedule.
+三个阶段合在一起，让训练开头稳、结尾准。现代语言模型几乎都用这种调度。
+
+> 📌 **中文版注：** `main.py` 的默认值是预热 50 步、总共 500 步、最大学习率 3e-4、最小 1e-5，都是按"在普通电脑上很快跑完"缩小过的。另外"几乎都用"也不绝对：DeepSeek-V3 预热之后先长时间保持恒定学习率，训练后段才开始衰减，思路接近 MiniCPM 提出的 WSD（预热-平稳-衰减）调度。详见 [cosine_warmup.md](cosine_warmup.md)。
 
 ---
 
-## Part 17: Mixed Precision . Faster Training
+## 第 17 部分：混合精度，训练更快
 
-The model's weights are stored as 32 bit floating point numbers. This
-is the standard for scientific computing. Good precision and good range.
+模型的权重存成 32 位浮点数（float32），这是科学计算的标准格式，精度和范围都不错。
 
-But most operations inside the forward pass do not need 32 bits of
-precision. The matrix multiplications in attention and the feed forward
-network work almost as well with 16 bits. Using 16 bits instead of 32
-cuts memory usage in half and nearly doubles speed on modern GPUs.
+但前向传播里的大部分运算用不着 32 位精度。注意力和前馈网络里的矩阵乘法，用 16 位几乎一样好用。16 位比 32 位省一半显存，在现代 GPU 上速度接近翻倍。
 
-We use a format called bfloat16. It has the same range as float32 but
-less precision. The maximum representable number is the same in both
-formats. So bfloat16 never overflows even during the largest matrix
-multiplications. The only difference is that bfloat16 can only represent
-about two decimal digits of precision instead of seven.
+我们用一种叫 bfloat16 的格式。它的表示范围和 float32 一样，只是精度低一些：能表示的最大数两者相同，所以 bfloat16 就算在最大的矩阵乘法里也不会溢出。唯一的区别是，bfloat16 只有大约两到三位有效数字，float32 有七位。
 
-This tradeoff is perfect for neural networks. We need the range to
-prevent overflow during intermediate computations. But we do not need
-seven digits of precision for every activation. Two digits is enough
-for the model to learn effectively.
+这个取舍对神经网络来说正合适：我们需要大范围来防止中间计算溢出，却不需要每个激活值都有七位精度，两三位就够模型有效学习了。
 
 ```python
 with torch.amp.autocast('cuda', dtype=torch.bfloat16):
-    # Every operation here uses bfloat16 where safe
+    # 这里面的运算在安全的地方会自动用 bfloat16
     logits = model(input_ids)
     loss = compute_loss(logits, targets)
 ```
 
-The master weights are always stored in float32. Only the forward and
-backward passes use bfloat16. The weight updates are applied in float32
-to preserve precision over thousands of training steps.
+主权重始终以 float32 保存，只有前向和反向传播用 bfloat16，权重更新在 float32 下进行，保证几千步训练累积下来精度不丢。
 
-Some operations stay in float32 because they need more precision.
-Normalization layers need full precision to keep activations properly
-scaled. The softmax in attention needs full precision for numerical
-stability. Autocast handles these exceptions automatically. We do not
-need to specify which operations to convert.
+有些运算会保持 float32，因为它们需要更高精度：归一化层需要完整精度来保持激活值的尺度，注意力里的 softmax 需要完整精度来保证数值稳定。autocast 会自动处理这些例外，我们不用指定哪些运算要转换。
+
+> 📌 **中文版注：** 这里和本仓库代码不一样。`main.py` 的 autocast 没指定 `dtype`，在 CUDA 上默认用的是 **float16**，所以还配了 `GradScaler` 防止梯度下溢；用 bfloat16 就不需要 GradScaler。RTX 30 系及以后的 N 卡都支持 bfloat16，想改可以在 autocast 里加上 `dtype=torch.bfloat16`。详见 [mixed_precision.md](mixed_precision.md)。
 
 ---
 
-## Part 18: The Training Loop . Putting It All Together
+## 第 18 部分：训练循环，全部串起来
 
-We have every piece. The model. The data. The tokenizer. The optimizer.
-The scheduler. The loss function. Now we assemble them into a training
-loop.
+所有零件都齐了：模型、数据、分词器、优化器、调度器、损失函数。现在把它们装进训练循环。
 
 ```python
 for step in range(max_steps):
-    # 1. Get a batch of text
+    # 1. 取一批文本
     batch = next(dataloader)
     input_ids, target_ids = batch
 
-    # 2. Forward pass
+    # 2. 前向传播
     with autocast(use_amp):
         logits = model(input_ids)
         loss = cross_entropy(logits, target_ids)
 
-    # 3. Backward pass
+    # 3. 反向传播
     loss.backward()
 
-    # 4. Clip gradients
+    # 4. 梯度裁剪
     clip_grad_norm(model.parameters(), max_norm=1.0)
 
-    # 5. Update weights
+    # 5. 更新权重
     optimizer.step()
     optimizer.zero_grad()
 
-    # 6. Update learning rate
+    # 6. 更新学习率
     scheduler.step()
 
-    # 7. Log progress
+    # 7. 打印进度
     if step % 100 == 0:
         print(f"Step {step}: loss = {loss.item():.4f}")
 ```
 
-Seven steps. Repeated thousands or millions of times. Each repetition
-the loss gets slightly smaller. The model gets slightly better. After
-enough repetitions the model can generate coherent text.
+七步，重复几千甚至几百万次。每重复一次，loss 小一点，模型好一点。重复得够多，模型就能写出连贯的文字。
 
-The first few hundred steps are chaotic. The loss bounces around. The
-gradients are large. The model is searching. Around step one thousand
-the loss starts a steady decline. The model has found a good direction.
-From then on progress is slow but consistent. Each step shaves a tiny
-fraction off the loss. After fifty thousand steps the loss has dropped
-from around 10.8 to somewhere between 2 and 3. The model can write
-sentences that are sometimes grammatical and sometimes nonsensical. It
-knows that periods end sentences and that capital letters start them.
-It knows that the is often followed by a noun. It knows that cat and dog
-can both sit and run and sleep.
+开头几百步很混乱：loss 上下乱跳，梯度很大，模型在摸索方向。到一千步左右，loss 开始稳定下降，说明模型找到了好方向。之后的进展慢，但很稳定，每一步都把 loss 削掉一点点。五万步之后，loss 从 10.8 左右降到 2 到 3 之间。这时模型写出的句子有时通顺、有时胡说，它知道句号结束句子、大写字母开头，知道 the 后面常跟名词，知道猫和狗都能坐、能跑、能睡。
 
-After five hundred thousand steps the model writes paragraphs that are
-mostly coherent. It still makes mistakes. It invents facts. It repeats
-itself. But it has captured a remarkable amount of the structure of
-English. All from predicting the next word billions of times.
+五十万步之后，模型写出的段落大多连贯了。它仍然会犯错：会编造事实，会车轱辘话来回说。但它已经抓住了英语结构里相当可观的一部分，而这一切都来自几十亿次"预测下一个词"。
+
+> 📌 **中文版注：** 这些步数和 loss 只是大致印象，实际结果取决于模型大小、数据量和批次大小。我们在自己的电脑上用中文语料实测的结果，记录在 [用中文训练你的 GPT](../chinese/README.md) 的「训练结果」一节。
 
 ---
 
-## Part 19: Text Generation . The Model Speaks
+## 第 19 部分：生成文本，模型开口说话
 
-Once the model is trained we want it to write something. We give it a
-starting phrase called a prompt. The model reads the prompt and predicts
-the first word after it. Then it takes the prompt plus that predicted
-word and predicts the second word. It repeats until it has generated
-enough text or until it predicts an end of text token.
+模型训练好了，我们想让它写点东西。先给它一段开头，叫提示词（prompt）。模型读完提示词，预测后面的第一个词；再把提示词加上这个词，预测第二个词；一直重复，直到生成了足够的文本，或者预测出了"文本结束"token。
 
 ```python
 prompt = "The cat sat on the"
 input_ids = tokenizer.encode(prompt)  # [464, 3797, 3332, 319, 262]
 
 for _ in range(50):
-    logits = model(input_ids)          # Predict next token
-    logits = logits[:, -1, :]          # Only the last position
+    logits = model(input_ids)          # 预测下一个 token
+    logits = logits[:, -1, :]          # 只要最后一个位置
 
     probs = softmax(logits / temperature)
     next_token = sample(probs, top_k=50)
@@ -992,17 +716,9 @@ for _ in range(50):
     input_ids = append(input_ids, next_token)
 ```
 
-The sampling parameters control how the model picks the next token.
-Without any parameters the model would always pick the single most
-likely token. The output would be deterministic and often repetitive.
-The same prompt would always produce the same completion. The model
-would loop on common phrases.
+采样参数控制模型怎么选下一个 token。不设任何参数的话，模型永远选概率最高的那一个，输出是确定的，而且经常重复：同样的提示词永远得到同样的结果，模型会在常见短语里打转。
 
-Temperature adds randomness. It divides the logits by a number before
-softmax. Low temperature makes the distribution sharper. The top token
-gets even more probability. The output is focused and predictable. High
-temperature flattens the distribution. Less likely tokens get more
-chance. The output is creative and unpredictable.
+温度（temperature）加入随机性：在 softmax 之前，把 logits 除以一个数。温度低，分布更尖，最高的 token 拿到更多概率，输出集中、可预测；温度高，分布更平，不太可能的 token 也有机会，输出更有创意、更难预测。
 
 ```
 Temperature 0.3: "The cat sat on the windowsill gazing at the birds outside."
@@ -1010,36 +726,23 @@ Temperature 0.8: "The cat sat on the edge of the couch watching me with sleepy e
 Temperature 1.5: "The cat sat on the piano keys and composed a midnight melody."
 ```
 
-Top-k limits the choices to the k most likely tokens. Everything else
-gets zero probability. This prevents the model from ever picking a
-completely nonsensical token. A value of 50 is common. It eliminates the
-bottom 50207 tokens while keeping enough variety for interesting output.
+（温度 0.3：猫坐在窗台上，望着外面的鸟。温度 0.8：猫坐在沙发边上，睡眼惺忪地看着我。温度 1.5：猫坐在钢琴键上，弹出了一首午夜旋律。）
 
-Top-p is an adaptive version of top-k. Instead of always keeping k
-tokens it keeps the smallest set of tokens whose cumulative probability
-exceeds p. If the model is very confident it might keep only three
-tokens. If the model is uncertain it might keep five hundred. This
-adapts to the model's confidence at each step.
+top-k 把选择限制在概率最高的 k 个 token 里，其余的概率全部设为 0，这样模型永远不会选到完全荒谬的 token。常用值是 50，砍掉排在后面的 50207 个 token，同时保留足够的多样性。
 
-Together these three parameters give us fine control over the model's
-output. They are the reason the same model can write both technical
-documentation and poetry. The model provides the probabilities. The
-parameters control how we sample from them.
+top-p 是 top-k 的自适应版本。它不是固定保留 k 个，而是保留累积概率超过 p 的最少的那些 token。模型很有把握时，可能只留三个；不太确定时，可能留五百个。每一步都随着模型的把握程度自动调整。
+
+这三个参数合在一起，让我们能精细地控制输出。同一个模型既能写技术文档、又能写诗，靠的就是它们：模型给出概率，参数决定怎么从中采样。
+
+> 📌 **中文版注：** 更多例子和代码见 [sampling.md](sampling.md) 和 [beam_search.md](beam_search.md)。
 
 ---
 
-## Part 20: KV Cache . Making Generation Fast
+## 第 20 部分：KV Cache，让生成变快
 
-The naive generation loop is slow. Every time we append a new token we
-recompute the entire sequence from scratch. Token 500 has already been
-processed 499 times by the time we add token 501. Most of the
-computation is redundant. The Key and Value vectors for the first 500
-tokens do not change when we add token 501.
+最朴素的生成循环很慢：每加一个新 token，都从头把整个序列重算一遍。加入第 501 个 token 时，第 500 个 token 已经被处理过 499 次了。大部分计算都是重复的，因为加入第 501 个 token 时，前 500 个 token 的 Key 和 Value 根本没变。
 
-The KV cache eliminates this redundancy. We store the Key and Value
-vectors for every token we have already processed. When a new token
-arrives we compute its Key and Value and append them to the cache. We
-do not recompute anything for the old tokens.
+KV cache 消除了这种重复。我们把已经处理过的每个 token 的 Key 和 Value 存起来，来了新 token，就只算它的 Key 和 Value，追加到缓存里，旧 token 的什么都不用重算。
 
 ```
 Without cache:  Step 1 computes K and V for 1 token.
@@ -1053,115 +756,56 @@ With cache:     Step 1 computes K and V for 1 token.
                 Total work: N
 ```
 
-For a thousand token generation the KV cache is roughly a thousand times
-faster. The memory cost is manageable for small models. For GPT-2 Small
-the cache for a thousand tokens is about 35 megabytes. For GPT-3 Large
-it would be about 4 gigabytes. For very large models at very long
-context lengths the cache can become the dominant memory consumer.
+（不用缓存：第 n 步要算 n 个 token 的 K、V，总量约 N²/2。用缓存：每步只算 1 个新 token，总量是 N。）
+
+生成一千个 token 时，KV cache 大约能快上千倍。小模型的内存开销可以接受：GPT-2 small 存一千个 token 的缓存大约 35 MB。GPT-3 Large 大约要 4 GB。对超大模型和超长上下文来说，缓存可能成为最大的内存消耗。
+
+> 📌 **中文版注：** 两处更正。一是"快上千倍"偏乐观：按上面的算法，计算 K、V 的工作量省了大约 N/2 倍（一千个 token 约 500 倍），而新 token 和缓存做注意力的那部分开销还在。二是 4 GB 对应的不是 GPT-3 Large（7.6 亿参数），而是 1750 亿参数的完整版 GPT-3。我们按 16 位精度算过：每个 token 每层存 K、V 各一份，GPT-2 small（12 层 × 768）一千个 token 约 37 MB；GPT-3 Large（24 层 × 1536）约 147 MB；GPT-3 175B（96 层 × 12288）约 4.7 GB。GQA 和 DeepSeek 的 MLA 就是为了压这块显存而生的，见 [kv_cache.md](kv_cache.md) 和 [grouped_query_attention.md](grouped_query_attention.md)。
 
 ---
 
-## Part 21: What the Model Actually Learned
+## 第 21 部分：模型到底学到了什么
 
-After training on billions of words the model has learned patterns that
-are invisible to the untrained eye. It has not learned facts in the way
-a database stores facts. It has learned statistical regularities. The
-word sequence the cat sat on the is almost always followed by mat or
-floor or chair or bed. The sequence the capital of France is almost
-always followed by Paris. The model does not know what France or Paris
-or capital mean. It only knows the probability distribution over next
-words given all previous words.
+在几十亿个词上训练之后，模型学到了一些肉眼看不出来的规律。它不是像数据库存事实那样学会了事实，它学到的是统计规律：the cat sat on the 后面几乎总是 mat、floor、chair 或 bed；the capital of France（法国的首都）后面几乎总是 Paris。模型并不知道法国、巴黎、首都是什么意思，它只知道在给定前面所有词的情况下，下一个词的概率分布。
 
-The embeddings have organized themselves into a space with structure.
-The vector for king minus the vector for man plus the vector for woman
-is very close to the vector for queen. This was not programmed. It
-emerged from training data where king and queen appeared in similar
-contexts but with different gendered pronouns.
+嵌入空间也自己长出了结构。国王的向量减去男人的向量、再加上女人的向量，结果非常接近王后的向量。这不是编程设定的，而是从训练数据里自然出现的：国王和王后出现的语境相似，只是搭配的性别代词不同。
 
-The attention heads have specialized. Some heads consistently attend to
-the subject of the current verb. Others attend to recent nouns mentioned
-in the sentence. Others attend to punctuation to understand sentence
-boundaries. These specializations were not designed. They emerged from
-the training objective of predicting the next word.
+> 📌 **中文版注：**「国王 − 男人 + 女人 ≈ 王后」这个经典例子出自 2013 年的 word2vec 词向量，在 GPT 这类模型的输入嵌入里不一定能这么干净地复现。拿来理解"嵌入空间有结构"没问题，当成 GPT 的实测结论就不对了。
 
-The feed forward networks have become pattern recognizers. One part of
-the network might activate strongly when it sees a list of items because
-commas between items predict more items. Another part might activate for
-dates because the word in followed by a year predicts a specific
-temporal pattern. These patterns are distributed across thousands of
-neurons in ways that are difficult to interpret but mathematically
-optimal for prediction.
+注意力头也分了工：有的头总是关注当前动词的主语，有的关注句子里最近提到的名词，有的盯着标点来判断句子边界。这些分工不是设计出来的，是从"预测下一个词"这个训练目标里自然长出来的。
+
+前馈网络变成了模式识别器。网络的某个部分可能在看到一串列举时被强烈激活，因为列举项之间的逗号预示着后面还有更多项；另一部分可能对日期敏感，因为 in 后面跟一个年份，预示着某种特定的时间模式。这些模式分散在成千上万个神经元里，很难解读，但在数学上对预测是最优的。
 
 ---
 
-## Part 22: Why This Matters
+## 第 22 部分：为什么这很重要
 
-A machine that can predict the next word with high accuracy is a machine
-that has implicitly learned the rules of language. Grammar. Syntax.
-Semantics. Discourse structure. World knowledge. All of it is necessary
-to make accurate predictions. The model must know that verbs agree with
-their subjects in number. It must know that Paris is in France and that
-France is in Europe. It must know that a sentence that starts with
-although expects a contrasting clause. It must know that a recipe for
-cake includes flour and sugar and eggs not motor oil and concrete.
+一台能高准确率预测下一个词的机器，必然在不知不觉中学会了语言的规则：语法、句法、语义、篇章结构、世界知识。要预测准，这些都缺一不可。模型必须知道动词要和主语在单复数上保持一致；必须知道巴黎在法国，法国在欧洲；必须知道以 although（虽然）开头的句子，后面会有转折；必须知道蛋糕的配方里有面粉、糖和鸡蛋，而不是机油和水泥。
 
-The model acquires all this knowledge through a single task: predict the
-next token. It is a simple task with profound implications. A system
-that can predict what humans will write next is a system that has
-compressed a significant fraction of human knowledge into a set of
-matrix multiplications.
+模型通过一个单一的任务获得了所有这些知识：预测下一个 token。任务很简单，意义却很深远。一个能预测人类接下来会写什么的系统，相当于把人类知识里相当大的一部分，压缩进了一组矩阵乘法里。
 
-The transformer architecture made this possible. Before transformers
-language models could only capture local patterns within a few words.
-Recurrent networks forgot information that appeared more than a few
-dozen words back. Attention changed that. Attention lets every word
-interact with every other word regardless of distance. A word at the
-end of a paragraph can attend to a word at the beginning as easily as
-to the word right next to it.
+是 Transformer 架构让这成为可能。在 Transformer 之前，语言模型只能捕捉几个词范围内的局部规律，循环网络会忘掉几十个词之前出现的信息。注意力改变了这一点：它让每个词都能和其他每个词直接交互，不管距离多远。段落末尾的一个词关注段落开头的词，和关注紧挨着的词一样容易。
 
-The scale made this powerful. GPT-2 with 1.5 billion parameters could
-write plausible paragraphs. GPT-3 with 175 billion parameters could
-write plausible essays and answer questions and generate code. The jump
-in capability came entirely from more data and more parameters. The
-architecture stayed almost the same.
+是规模让它变得强大。15 亿参数的 GPT-2 能写出像样的段落；1750 亿参数的 GPT-3 能写出像样的文章，能回答问题，能写代码。能力的跃升几乎完全来自更多的数据和更多的参数，架构基本没变。
 
-The latest generation of models adds instruction following. They are
-trained not just to predict the next word but to predict the next word
-in a helpful and harmless assistant's response. This additional training
-makes the models useful as tools rather than just interesting as
-demonstrations.
+最新一代模型加上了指令遵循。它们不只是被训练去预测下一个词，而是去预测"一个有帮助、无害的助手的回复里，下一个词是什么"。这层额外的训练，让模型从有趣的演示变成了有用的工具。
 
-But underneath the chat interface and the instruction tuning and the
-safety filters the core mechanism is unchanged. Tokens in. Attention
-across. Feed forward through. Logits out. The same story we have traced
-from beginning to end. The same mathematics. The same architecture. The
-same gradient descent optimizing cross entropy loss one step at a time.
+> 📌 **中文版注：** 这层额外训练就是常说的指令微调（SFT）和基于人类反馈的强化学习（RLHF）。本仓库 `fine-tuning/` 目录里有一个 LoRA 微调的 notebook，可以动手试一下。
+
+但剥开聊天界面、指令微调和安全过滤，核心机制没有变：token 进来，注意力横向交流，前馈网络纵向处理，logits 出去。和我们从头到尾追踪的是同一个故事，同一套数学，同一个架构，同样是用梯度下降一步一步地优化交叉熵损失。
 
 ---
 
-## Epilogue: What You Can Build Next
+## 尾声：接下来你可以做什么
 
-You have now seen every piece of a modern language model. You could
-build one from scratch with the code in this guide. You could modify it.
-Add more layers. Use a bigger dataset. Experiment with different
-attention patterns. Swap SwiGLU for a different activation.
+现在你已经看过现代语言模型的每一个零件了。你可以用本指南里的代码从零搭一个，可以改它：加层数，换更大的数据集，试试不同的注意力模式，把 SwiGLU 换成别的激活函数。
 
-The architecture described here is not the final word. Research
-continues. State space models like Mamba challenge the transformer's
-dominance. Mixture of experts routes tokens through different sub
-networks to scale more efficiently. Retrieval augmented generation
-connects models to external knowledge bases. But the core ideas are
-stable. Embeddings. Attention. Residuals. Normalization. Gradient
-descent. These will be relevant for as long as neural networks exist.
+这里讲的架构不是终点，研究还在继续。Mamba 这样的状态空间模型在挑战 Transformer 的地位；混合专家（MoE）把 token 分给不同的子网络，用更高效的方式扩大规模；检索增强生成（RAG）把模型接到外部知识库上。但核心思想是稳定的：嵌入、注意力、残差、归一化、梯度下降。只要神经网络还在，这些就不会过时。
 
-You now understand them. Not just what they are. Why they are. Every
-design choice in this architecture was made to solve a specific problem.
-The residual connections solve vanishing gradients. RMSNorm solves
-activation drift. SwiGLU solves the inflexibility of simple activation
-functions. RoPE solves position encoding without parameters. Every
-piece tells a story.
+现在你懂它们了。不只是知道它们是什么，还知道它们为什么存在。这个架构里的每个设计决定，都是为了解决一个具体问题：残差连接解决梯度消失，RMSNorm 解决激活值漂移，SwiGLU 解决简单激活函数不够灵活，RoPE 不用额外参数就解决了位置编码。每个零件背后都有一个故事。
 
-The story of modern AI is the story of many people over many years
-solving one problem at a time and stacking their solutions into
-something greater than the sum of its parts. You now know every part.
-You can be one of those people.
+现代 AI 的故事，是许多人花了许多年，一次解决一个问题，再把这些答案叠在一起，最后得到了比各部分加起来更了不起的东西。现在你认识了其中的每一个部分，你也可以成为这些人中的一员。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

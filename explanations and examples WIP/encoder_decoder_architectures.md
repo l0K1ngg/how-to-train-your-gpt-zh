@@ -1,22 +1,14 @@
-# Encoder, Decoder and Encoder-Decoder: The Three Transformer Families
+# 编码器、解码器和编码器-解码器：Transformer 的三大家族
 
-## The short answer
+## 简单说
 
-There are three ways to build a transformer. Decoder-only models like
-GPT generate text one token at a time. They can only see what came
-before. Encoder-only models like BERT look at the entire input at once
-in both directions. They understand text but cannot generate it.
-Encoder-decoder models like T5 read the full input with an encoder and
-generate output with a decoder. They are built for tasks that transform
-one piece of text into another.
+搭 Transformer 有三种方式。仅解码器（decoder-only）模型，比如 GPT，一次生成一个 token，只能看到前面的内容。仅编码器（encoder-only）模型，比如 BERT，一次看完整个输入，前后两个方向都能看，能理解文本但不能生成。编码器-解码器（encoder-decoder）模型，比如 T5，用编码器读完整个输入，再用解码器生成输出，专为「把一段文本变成另一段文本」的任务而设计。
 
-This guide builds a decoder-only model. The same architecture as GPT
-and LLaMA and Mistral. This file explains why and what the other
-options do.
+本教程搭的是仅解码器模型，和 GPT、LLaMA、Mistral 同一种架构。这篇说明为什么这么选，以及另外两种是做什么的。
 
-## Decoder-Only (GPT family)
+## 仅解码器（GPT 家族）
 
-### What it looks like
+### 长什么样
 
 ```
 Input: "The cat sat on the"
@@ -28,16 +20,13 @@ Input: "The cat sat on the"
             → Predict next token: "mat"
 ```
 
-The key feature is the causal mask. Every token can only attend to
-tokens that came before it. Token 5 can see tokens 0 through 4. Token
-5 cannot see token 6 because token 6 has not been written yet.
+（输入 → token 嵌入 → 因果注意力（只能往回看）→ 前馈层 → 重复 N 次 → 输出投影 → 预测下一个 token。）
 
-### How it's trained
+关键是因果掩码：每个 token 只能关注它前面的 token。第 5 个 token 能看到第 0 到第 4 个，看不到第 6 个，因为第 6 个还没写出来。
 
-Decoder-only models are trained on next token prediction. Show the
-model a sequence of tokens. Ask it to predict each next token. The
-model learns to guess what comes next. This is called autoregressive
-training.
+### 怎么训练
+
+仅解码器模型用「预测下一个 token」来训练：给模型看一串 token，让它预测每一个的下一个，模型学会猜接下来是什么。这叫自回归训练。
 
 ```
 Training example:
@@ -50,55 +39,33 @@ Training example:
   ... and so on
 ```
 
-Every prediction is made using only past tokens. The model never sees
-the future. The causal mask enforces this during training. During
-generation no mask is needed because future tokens simply do not exist
-yet.
+（模型看到 The，要预测 cat；看到 The cat，要预测 sat；看到 The cat sat，要预测 on；依此类推。）
 
-### What it's good at
+每次预测都只用过去的 token，模型永远看不到未来。训练时由因果掩码保证这一点；生成时不需要掩码，因为未来的 token 根本还不存在。
 
-Text generation. Writing stories. Answering questions. Having
-conversations. Completing code. Any task where you produce new text
-one token at a time.
+> 📌 **中文版注：** 生成时「不需要掩码」只在用了 KV 缓存、每步只送入一个新 token 时成立。处理提示词（一次送入多个 token）时，仍然需要因果掩码。本仓库 `main.py` 的 `generate()` 每一步都把整段序列重新送进模型，掩码一直在起作用。
 
-Decoder-only models are the universal tool. With enough scale and the
-right training data they can do almost anything. GPT-3 showed this in
-2020. The model could translate and summarize and answer questions
-despite being trained only to predict the next word. It learned these
-skills implicitly because the training data contained examples of
-translation and summarization and question answering.
+### 擅长什么
 
-### Why we chose it
+生成文本：写故事、回答问题、聊天、补全代码，任何一次产出一个 token 的任务。
 
-Decoder-only models are the simplest to build and train. One task.
-Predict the next token. One architecture. Causal attention whose output
-goes through a feed forward network. No separate encoder. No cross
-attention between encoder and decoder. One stack of identical blocks.
+仅解码器模型是万能工具，规模够大、训练数据合适，几乎什么都能做。GPT-3 在 2020 年证明了这一点：它只被训练来预测下一个词，却能翻译、摘要、回答问题。它是隐式学会这些技能的，因为训练数据里本来就有翻译、摘要和问答的例子。
 
-They also scale the best. Every major breakthrough in capability from
-GPT-2 to GPT-3 to GPT-4 came from decoder-only models. The simplicity
-of the architecture means all resources go into making the model bigger
-and the data better. There is no complexity budget spent on additional
-components.
+### 为什么我们选它
 
-### The limitation
+仅解码器模型最容易搭、最容易训：一个任务，预测下一个 token；一种结构，因果注意力的输出接一个前馈网络。没有单独的编码器，也没有编码器和解码器之间的交叉注意力，就是一叠相同的块。
 
-Decoder-only models cannot look at the full input bidirectionally.
-Token 5 cannot use information from token 10 because token 10 does not
-exist yet. This is fine for generation but suboptimal for understanding
-tasks where the entire input is available from the start.
+它们的扩展性也最好。从 GPT-2 到 GPT-3 再到 GPT-4，每一次能力上的重大突破都来自仅解码器模型。结构简单，意味着所有资源都可以投到把模型做大、把数据做好上，不用在额外组件上花复杂度预算。
 
-For tasks like classification or named entity recognition where you
-have the complete input a bidirectional model can capture context from
-both directions. A decoder-only model can only capture context from the
-left. In practice this matters less than you might think. With enough
-scale a decoder-only model learns to compensate for the missing right
-context by building rich representations that anticipate what comes
-next.
+### 局限
 
-## Encoder-Only (BERT family)
+仅解码器模型不能双向看完整个输入。第 5 个 token 用不上第 10 个 token 的信息，因为第 10 个还不存在。生成时这没问题，但对于一开始就拿到完整输入的理解类任务，就不是最优的。
 
-### What it looks like
+对于分类、命名实体识别这类拿到完整输入的任务，双向模型可以从两个方向捕捉上下文，而仅解码器模型只能从左边捕捉。实际上这个影响没有想象的大：规模够大时，仅解码器模型会学着构建能预判后文的丰富表示，来弥补缺失的右侧上下文。
+
+## 仅编码器（BERT 家族）
+
+### 长什么样
 
 ```
 Input: "The cat sat on the [MASK]"
@@ -110,15 +77,13 @@ Input: "The cat sat on the [MASK]"
             → Predict masked token: "mat"
 ```
 
-The key feature is bidirectional attention. Every token can attend to
-every other token regardless of position. There is no causal mask.
-Token 5 can see token 0 and token 10 equally.
+（输入里有一个被遮住的 [MASK] → token 嵌入 → 双向注意力（哪里都能看）→ 前馈层 → 重复 N 次 → 输出投影 → 预测被遮住的 token。）
 
-### How it's trained
+关键是双向注意力：每个 token 都能关注其他所有 token，不管位置在哪，没有因果掩码。第 5 个 token 看第 0 个和第 10 个是一样的。
 
-Encoder-only models are trained on masked language modeling. Hide some
-percentage of input tokens randomly. Ask the model to predict what was
-hidden.
+### 怎么训练
+
+仅编码器模型用掩码语言建模（masked language modeling）来训练：随机遮住输入里一定比例的 token，让模型预测被遮住的是什么。
 
 ```
 Training example:
@@ -130,40 +95,29 @@ Training example:
   It uses context from both directions to predict the hidden words.
 ```
 
-The model sees the entire input at once. It can use information from
-words before AND after the masked token. This is fundamentally
-different from decoder-only training where the model is blind to the
-future.
+（原句「The cat sat on the mat」，遮住后变成「The cat [MASK] on the [MASK]」，目标是 sat 和 mat。模型能看到整句话，包括被遮住位置后面的词，用两个方向的上下文来猜被遮住的词。）
 
-### What it's good at
+> 📌 **中文版注：** BERT 原论文遮住的比例是 15%。中文 BERT 还有个专门的改进：如果按字遮，模型常常靠同一个词里的另一个字就能猜出来（遮住「北京」的「京」，看到「北」就猜得差不多了）。哈工大讯飞联合实验室的 Chinese-BERT-wwm 改成整词遮蔽（whole word masking），先分词，再把整个词一起遮住。
 
-Understanding tasks. Classification. Named entity recognition. Question
-answering where the answer is in the provided text. Sentiment analysis.
-Any task where the input is complete and the output is a label or a
-span of text rather than a generated sequence.
+模型一次看到整个输入，可以同时利用被遮住 token **前面和后面**的信息。这和仅解码器的训练有本质区别，后者看不到未来。
 
-BERT embeddings became the standard for representing text. For years
-the best approach for any NLP task was to take a pretrained BERT model
-and add a small task specific head on top. Fine-tune for a few epochs.
-The approach worked because BERT's bidirectional understanding captured
-rich representations of word meaning in context.
+### 擅长什么
 
-### The limitation
+理解类任务：分类、命名实体识别、答案就在给定文本里的问答、情感分析。任何输入完整、输出是一个标签或一段原文片段（而不是新生成的序列）的任务。
 
-Encoder-only models cannot generate text autoregressively. They have
-no causal mask. They have no mechanism to produce one token at a time
-conditioned on previous outputs. You cannot use BERT to write a story
-or hold a conversation.
+BERT 的嵌入一度成了表示文本的标准。好几年里，做任何 NLP 任务的最佳做法都是：拿一个预训练好的 BERT，在上面加一个小的任务头，微调几轮。这个办法之所以好用，是因为 BERT 的双向理解能捕捉到词在上下文中的丰富含义。
 
-Encoder-only models are also limited by their training objective. Masked
-language modeling teaches the model to fill in blanks. It does not teach
-the model to produce coherent sequences. You can generate text by
-iteratively masking and predicting but the output is typically worse
-than what a decoder-only model produces.
+> 📌 **中文版注：** 这条路线今天依然活跃在 RAG（检索增强生成）里。把文档变成向量、做语义检索用的嵌入模型，比如智源的 BGE 系列，就是 BERT 式的编码器结构。
 
-## Encoder-Decoder (T5 family)
+### 局限
 
-### What it looks like
+仅编码器模型不能自回归地生成文本：没有因果掩码，也没有一次产出一个 token、并以前面输出为条件的机制。你没法用 BERT 写故事或聊天。
+
+它还受训练目标的限制。掩码语言建模教的是填空，不是生成连贯的序列。你可以反复「遮住再预测」来生成文本，但效果通常比仅解码器模型差。
+
+## 编码器-解码器（T5 家族）
+
+### 长什么样
 
 ```
 Input: "Translate to French: The cat sat on the mat"
@@ -173,23 +127,15 @@ Input: "Translate to French: The cat sat on the mat"
         → Output: "Le chat s'est assis sur le tapis"
 ```
 
-The encoder reads the entire input bidirectionally. It produces a dense
-representation of the input. The decoder generates the output
-autoregressively one token at a time. The decoder has both causal self
-attention like a GPT and cross attention that looks at the encoder's
-output.
+（输入「翻译成法语：猫坐在垫子上」→ 编码器（双向注意力）→ 整个输入的隐藏表示 → 解码器（因果注意力 + 交叉注意力）→ 输出法语译文。）
 
-The cross attention is the key difference from decoder-only models. At
-every generation step the decoder can look back at the full encoded
-input. This gives the decoder direct access to the input representation
-without needing to encode it in the autoregressive state.
+编码器双向读完整个输入，生成一个稠密的输入表示。解码器一次一个 token 地自回归生成输出。解码器里既有像 GPT 那样的因果自注意力，也有一个交叉注意力（cross attention），用来看编码器的输出。
 
-### How it's trained
+交叉注意力是它和仅解码器模型的关键区别。生成的每一步，解码器都能回头看完整的编码后输入，直接拿到输入的表示，不需要把输入塞进自回归的状态里。
 
-Encoder-decoder models are trained on sequence to sequence tasks. Show
-the model an input sequence and a target output sequence. The encoder
-processes the input. The decoder generates the output one token at a
-time.
+### 怎么训练
+
+编码器-解码器模型用序列到序列的任务来训练：给模型一个输入序列和一个目标输出序列，编码器处理输入，解码器一次一个 token 地生成输出。
 
 ```
 Training example:
@@ -201,61 +147,35 @@ Training example:
   At each step the decoder can cross attend to the encoder's output.
 ```
 
-The training uses teacher forcing. The decoder is given the correct
-previous tokens during training. The model learns to produce the next
-token given the input and the correct history.
+（输入「摘要：猫在垫子上坐了三个小时……」，目标「一只猫在垫子上待了很久」。编码器双向读完输入，解码器依次生成 A、cat、stayed……每一步都能通过交叉注意力看编码器的输出。）
 
-### What it's good at
+训练用的是教师强制（teacher forcing）：训练时把正确的前文 token 喂给解码器，模型学的是「给定输入和正确的历史，产出下一个 token」。
 
-Sequence to sequence tasks. Translation. Summarization. Any task where
-the input and output are both text but have different lengths or
-structures.
+### 擅长什么
 
-Encoder-decoder models separate the concerns. The encoder focuses on
-understanding the input. The decoder focuses on generating the output.
-This division of labor can be more efficient than a decoder-only model
-which must do both in a single stack of layers.
+序列到序列的任务：翻译、摘要，任何输入输出都是文本、但长度或结构不同的任务。
 
-### The limitation
+编码器-解码器模型把职责分开了：编码器专注理解输入，解码器专注生成输出。这种分工可能比仅解码器模型更高效，后者要在同一叠层里把两件事都做了。
 
-Encoder-decoder models are more complex. Two separate stacks of layers.
-Cross attention between them. More parameters for the same quality on
-general language tasks. The architecture is specialized for sequence to
-sequence tasks and less flexible for open ended generation.
+### 局限
 
-The rise of decoder-only models has reduced the popularity of encoder
-decoder architectures. A large enough decoder-only model can implicitly
-perform the separation that an encoder-decoder model makes explicit.
-GPT-3 showed this for translation and summarization. The decoder-only
-model learned to understand the input and generate the output in a
-single stack of layers.
+编码器-解码器模型更复杂：两叠层，中间还有交叉注意力。在通用语言任务上，达到同样的质量需要更多参数。这种结构是为序列到序列任务专门设计的，做开放式生成没那么灵活。
 
-## Why this guide teaches decoder-only
+仅解码器模型的崛起，让编码器-解码器架构没那么流行了。足够大的仅解码器模型，可以隐式地完成编码器-解码器显式做的那种分工。GPT-3 在翻译和摘要上证明了这一点：仅解码器模型在一叠层里既理解了输入，又生成了输出。
 
-Decoder-only models are the foundation of modern AI. ChatGPT is a
-decoder-only model. Claude is a decoder-only model. LLaMA and Mistral
-are decoder-only models. Understanding how they work means
-understanding the architecture behind the most capable AI systems ever
-built.
+## 为什么本教程教仅解码器
 
-The architecture is also the simplest. One stack of blocks. One
-attention pattern with causal masking. One training objective. Next
-token prediction. The simplicity makes it the best starting point for
-learning. Once you understand the decoder-only transformer you can
-understand any transformer variant.
+仅解码器模型是现代 AI 的基础。ChatGPT 是仅解码器模型，Claude 是仅解码器模型，LLaMA 和 Mistral 也是。理解它们怎么工作，就是理解有史以来最强大的 AI 系统背后的架构。
 
-Encoder-only models are still widely used. BERT and its variants power
-search engines and classification systems and information retrieval.
-But they cannot generate text. Understanding them is useful for
-specialized applications but not essential for building generative AI.
+> 📌 **中文版注：** 严格说，ChatGPT 和 Claude 的架构细节都没有公开，「仅解码器」是业内普遍的推断。开源的 LLaMA、Mistral、Qwen、DeepSeek 都明确是仅解码器。国内还有个值得一提的变体：清华和智源 2021 年提出的 GLM，用「自回归填空」把双向理解和自回归生成统一在一个模型里，早期的 ChatGLM-6B 就基于这个思路。
 
-Encoder-decoder models are becoming less common. The gap between
-decoder-only and encoder-decoder performance has narrowed. For most
-practical purposes a large decoder-only model matches or exceeds an
-encoder-decoder model on the same task. The added complexity is harder
-to justify.
+这种结构也最简单：一叠块，一种带因果掩码的注意力，一个训练目标，预测下一个 token。正因为简单，它是最好的学习起点。理解了仅解码器 Transformer，任何 Transformer 变体你都能看懂。
 
-## When to use each
+仅编码器模型仍然用得很广。BERT 及其变体支撑着搜索引擎、分类系统和信息检索。但它们不能生成文本。理解它们对特定应用有用，但对构建生成式 AI 不是必需的。
+
+编码器-解码器模型越来越少见了。它和仅解码器的性能差距在缩小，大多数实际场景下，一个大的仅解码器模型在同样的任务上能追平甚至超过编码器-解码器模型，额外的复杂度越来越难说服人。
+
+## 各自什么时候用
 
 ```
 Do you need to generate new text token by token?
@@ -273,23 +193,23 @@ and is simple to understand and build?
   → Decoder-only
 ```
 
-## What you need to remember
+| 你的需求 | 选择 |
+|---|---|
+| 一个 token 一个 token 地生成新文本 | 仅解码器（GPT、LLaMA、Mistral、Qwen） |
+| 理解文本，输出标签或分类 | 仅编码器（BERT、RoBERTa、DeBERTa，中文常用 Chinese-BERT-wwm、MacBERT） |
+| 把文本从一种形式变成另一种，并希望在特定任务上质量最好 | 编码器-解码器（T5、BART，中文有 mT5） |
+| 一种什么都能做得不错、又容易理解和搭建的架构 | 仅解码器 |
 
-Decoder-only models generate text one token at a time using only past
-context. They are trained on next token prediction. This is the GPT
-family and what this entire guide teaches.
+## 需要记住的
 
-Encoder-only models understand text bidirectionally using the full
-context. They are trained on masked language modeling. This is the
-BERT family. They cannot generate text.
+仅解码器模型只用过去的上下文，一次生成一个 token，用预测下一个 token 来训练。这是 GPT 家族，也是整个教程教的东西。
 
-Encoder-decoder models combine both. An encoder reads the input
-bidirectionally. A decoder generates the output autoregressively with
-cross attention to the encoder. This is the T5 family. They are built
-for sequence to sequence tasks.
+仅编码器模型用完整上下文双向理解文本，用掩码语言建模来训练。这是 BERT 家族，不能生成文本。
 
-All three use the same building blocks. Attention. Feed forward
-networks. Residual connections. Normalization. The only differences are
-the attention mask pattern and the training objective. Master the
-decoder-only architecture and you have mastered the foundation of all
-modern language models.
+编码器-解码器模型把两者结合：编码器双向读输入，解码器自回归地生成输出，并通过交叉注意力看编码器。这是 T5 家族，专为序列到序列任务而建。
+
+三者用的都是同样的积木：注意力、前馈网络、残差连接、归一化。差别主要在注意力掩码的形状和训练目标（编码器-解码器还多了交叉注意力）。掌握了仅解码器架构，你就掌握了所有现代语言模型的基础。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

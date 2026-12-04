@@ -48,7 +48,7 @@ Pre-norm 的梯度路径：
 
 Pre-norm 是 2019 年由 Google 的研究者在研究深层 Transformer 为什么难训时提出的。他们发现，把归一化的位置换一下，训练在任何深度都能稳定。GPT-3 在 2020 年采用了 pre-norm，之后的模型全都用 pre-norm。Post-norm 现在只出现在老代码和历史对比里。
 
-> 📌 **中文版注：**这段历史和公开资料有些出入。2019 年系统研究 pre-norm 的代表论文出自东北大学 NiuTrans 团队（Wang 等，《Learning Deep Transformer Models for Machine Translation》），2020 年微软的 Xiong 等人又从理论上分析了它为什么更稳；GPT-2（2019）其实已经用了 pre-norm。另外 BERT 用的是 post-norm，也有 DeepNorm 这类改进版 post-norm 的工作，所以"只出现在老代码里"说得有点绝对。
+> 📌 **中文版注**：这段历史和公开资料有些出入。2019 年系统研究 pre-norm 的代表论文出自东北大学 NiuTrans 团队（Wang 等，《Learning Deep Transformer Models for Machine Translation》），2020 年微软的 Xiong 等人又从理论上分析了它为什么更稳；GPT-2（2019）其实已经用了 pre-norm。另外 BERT 用的是 post-norm，也有 DeepNorm 这类改进版 post-norm 的工作，所以"只出现在老代码里"说得有点绝对。
 
 ## 一步步看区别
 
@@ -67,7 +67,7 @@ x = 某个向量 [0.5, -0.3, 0.8, -0.1]
 第 6 步：第 3 步结果 + ffn = [0.5, -0.1, 0.6, 0.3]
 ```
 
-> 📌 **中文版注：**原文第 5 步写成了 `ffn(norm(step4_result))`，多了一次 norm，第 4 步已经归一化过了，这里按 pre-norm 的公式改正。
+> 📌 **中文版注**：原文第 5 步写成了 `ffn(norm(step4_result))`，多了一次 norm，第 4 步已经归一化过了，这里按 pre-norm 的公式改正。
 
 输出 [0.5, -0.1, 0.6, 0.3] 和输入 [0.5, -0.3, 0.8, -0.1] 很接近。模型是在一个干净的基础上做小调整。
 

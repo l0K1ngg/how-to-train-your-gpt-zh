@@ -1,26 +1,14 @@
-# Perplexity: The One Number That Measures Your Model
+# 困惑度：衡量模型好坏的那一个数
 
-## The short answer
+## 简单说
 
-Perplexity is a single number that tells you how good a language model
-is. Lower is better. A perplexity of 10 means the model is as confused
-as if it had to choose between 10 equally likely words at every step.
-A perplexity of 1 means the model knows exactly what word comes next
-every time. Real language models on real text usually have perplexity
-between 10 and 100.
+困惑度（perplexity）是一个数，告诉你语言模型有多好，越低越好。困惑度 10 的意思是：模型每一步都像在 10 个同样可能的词里瞎猜，困惑程度就这么高。困惑度 1 表示模型每次都确切知道下一个词是什么。真实的语言模型在真实文本上，困惑度通常在 10 到 100 之间。
 
-Perplexity is not abstract. It is the exponentiated cross entropy loss.
-If your training loss is 3.0 your perplexity is e to the power of 3
-which is about 20. The model is as confused as if picking randomly
-among 20 options.
+困惑度并不抽象，它就是交叉熵损失取指数。训练 loss 是 3.0，困惑度就是 e 的 3 次方，约等于 20：模型的困惑程度，相当于在 20 个选项里随便挑一个。
 
-## Where the number comes from
+## 这个数是怎么来的
 
-Every time the model predicts the next word it assigns a probability to
-every token in the vocabulary. The correct token gets some probability
-P. The model is uncertain about that prediction. Cross entropy loss
-measures that uncertainty as negative log of P. Perplexity is e to the
-power of that loss.
+模型每次预测下一个词，都会给词表里的每个 token 分配一个概率。正确的 token 拿到某个概率 P，模型对这次预测有多不确定，交叉熵损失就用 −log P 来衡量。困惑度就是 e 的这个 loss 次方。
 
 ```
 For a single prediction:
@@ -32,16 +20,13 @@ Interpretation: The model was as uncertain as if it had to pick
 randomly among 4 equally likely options.
 ```
 
-The magic of perplexity is that it translates an abstract loss number
-into something you can visualize. A loss of 1.386 means nothing to most
-people. A perplexity of 4 means the model is choosing among 4 options.
-That is tangible. You can imagine picking randomly from 4 words.
+（单次预测：模型给 "mat" 的概率是 0.25，loss = −ln(0.25) = 1.386，困惑度 = e^1.386 = 4.0。也就是说，模型的不确定程度相当于在 4 个同样可能的选项里随机挑。）
 
-## Perplexity versus loss
+困惑度的妙处在于把抽象的 loss 翻译成能想象的东西。loss 1.386 对大多数人没有意义，困惑度 4 就是模型在 4 个选项里挑，这很具体，你能想象从 4 个词里随便抽一个。
 
-During training you watch the loss go down. The loss starts around 10.8
-for a model with 50257 vocabulary tokens. That is uninterpretable. But
-you can convert it.
+## 困惑度和 loss
+
+训练时你看着 loss 往下走。词表有 50257 个 token 的模型，loss 从 10.8 左右起步，这个数没法直观理解，但可以换算一下。
 
 ```
 loss = 10.82:  perplexity = e^10.82 ≈ 50,000  (random. Model knows nothing)
@@ -53,19 +38,20 @@ loss = 1.5:    perplexity = e^1.5  ≈ 4.5      (very good)
 loss = 1.0:    perplexity = e^1.0  ≈ 2.7      (excellent)
 ```
 
-Perplexity gives you a mental model for what the loss actually means.
-When your loss goes from 10.8 to 7.0 you have not just improved by
-3.8 units. You have gone from being as confused as 50000 options to
-being as confused as 1100 options. That is dramatic improvement.
+（10.82 约 5 万：随机，什么都不会；7.0 约 1100：在学词频；5.0 约 150：在学基本语法；3.0 约 20：像样的语言模型；2.0 约 7.4：好模型；1.5 约 4.5：很好；1.0 约 2.7：非常好。）
 
-## How to compute it
+困惑度让你对 loss 的含义有了心理模型。loss 从 10.8 降到 7.0，不只是少了 3.8 个单位，而是从在 5 万个选项里困惑，变成在 1100 个选项里困惑。这是巨大的进步。
 
-In code perplexity is one line.
+> 📌 **中文版注：** 用中文版新增章节里 8000 词表的中文分词器，起点是 ln(8000) ≈ 8.99，困惑度 8000。上面这张对照表是按 GPT-2 词表给的，中文模型只能参考它的换算方法，不能直接对照「几分算好」。
+
+## 怎么算
+
+代码里困惑度就一行。
 
 ```python
 import math
 
-loss = 3.0  # Your model's cross entropy loss
+loss = 3.0  # 模型的交叉熵损失
 perplexity = math.exp(loss)
 
 print(f"Loss: {loss:.4f}")
@@ -73,7 +59,7 @@ print(f"Perplexity: {perplexity:.2f}")
 print(f"The model is as uncertain as picking among {perplexity:.0f} options.")
 ```
 
-For a batch of predictions compute the average loss first then exponentiate.
+一批预测的话，先算平均 loss，再取指数。
 
 ```python
 total_loss = 0
@@ -94,98 +80,61 @@ perplexity = math.exp(average_loss)
 print(f"Validation perplexity: {perplexity:.2f}")
 ```
 
-Always compute perplexity on data the model has not seen during
-training. Training perplexity can be misleadingly low because the model
-has memorized parts of the training data. Validation perplexity
-measures how well the model generalizes.
+> 📌 **中文版注：** 本仓库的 `GPT.forward()` 返回的是 `(logits, loss)` 两个值，直接套这段代码要写成 `logits, _ = model(input_ids)`。另外注意要先对所有 token 的 loss 求平均再取指数，不能对每批的困惑度求平均，两者结果不一样。
 
-## What different perplexity values mean
+一定要在模型训练时没见过的数据上算困惑度。训练集上的困惑度可能低得有误导性，因为模型背下了部分训练数据。验证集上的困惑度才能衡量模型的泛化能力。
 
-### Perplexity around 50000
+## 不同的困惑度意味着什么
 
-Your model is random. It assigns equal probability to every token in
-the vocabulary. It has learned nothing. This is normal at step zero
-of training. If it stays here after thousands of steps something is
-broken. Check your loss function and optimizer.
+### 困惑度 5 万左右
 
-### Perplexity around 1000
+模型是随机的，给词表里每个 token 的概率都一样，什么都没学到。训练第 0 步这样很正常。如果训了几千步还在这里，说明哪里坏了，检查 loss 函数和优化器。
 
-The model has learned that some words are more common than others.
-It knows that *the* appears often and *xylophone* appears rarely. It
-uses these frequencies in its predictions. But it does not yet
-understand word order or grammar or meaning. The output is gibberish
-but the gibberish contains common words in roughly the right
-proportions.
+### 困惑度 1000 左右
 
-### Perplexity around 100
+模型学会了有些词比别的词常见：知道 *the* 经常出现，*xylophone*（木琴）很少出现，并在预测时用上了这些频率。但它还不懂词序、语法和意思。输出是胡话，不过胡话里常用词的比例大致是对的。
 
-The model has learned basic grammar. It knows that articles precede
-nouns. It knows that verbs agree with subjects in number. It knows
-that periods end sentences. The output has recognizable sentence
-structure even if the content is nonsensical. This is where most small
-models plateau after limited training.
+### 困惑度 100 左右
 
-### Perplexity around 20
+模型学会了基本语法：知道冠词在名词前面，动词要和主语的单复数一致，句号结束句子。输出有了能认出来的句子结构，虽然内容是胡扯。大多数小模型训练不多时，会停在这个水平。
 
-The model writes coherent text. Sentences have subjects and verbs and
-objects in the right order. The content is sometimes factual and
-sometimes invented. This is the level of GPT-1 from 2018. A model
-with 17 million parameters trained on 100 million tokens might reach
-this level.
+### 困惑度 20 左右
 
-### Perplexity around 10
+模型能写出通顺的文本，句子的主谓宾顺序是对的，内容有时是事实，有时是编的。这是 2018 年 GPT-1 的水平。一个 1700 万参数、在 1 亿 token 上训练的模型可能达到这里。
 
-The model writes good text. The content is mostly factual. Few obvious
-errors. This is the level of GPT-2 from 2019. A model with 150 million
-parameters trained on billions of tokens can reach this.
+### 困惑度 10 左右
 
-### Perplexity around 5
+模型能写出不错的文本，内容大多符合事实，明显的错误很少。这是 2019 年 GPT-2 的水平。1.5 亿参数、在几十亿 token 上训练的模型能达到。
 
-The model writes excellent text. Rarely makes factual errors. Handles
-complex reasoning. This is the level of GPT-3 from 2020 and modern
-small models like LLaMA 7B. Training these models costs millions of
-dollars.
+### 困惑度 5 左右
 
-### Perplexity below 3
+模型能写出很好的文本，很少犯事实错误，能处理复杂推理。这是 2020 年 GPT-3 和 LLaMA 7B 这类现代小模型的水平。训练这样的模型要花几百万美元。
 
-The model approaches human performance on language modeling. It
-predicts what a human would write with high accuracy. Models at this
-level are measured on harder tasks like question answering and code
-generation because perplexity stops being a useful metric. The
-difference between perplexity 2.5 and 2.3 is hard to feel but
-expensive to achieve.
+### 困惑度 3 以下
 
-## Why perplexity is not everything
+模型在语言建模上接近人类水平，能高度准确地预测人会写什么。到了这个水平，大家会改用问答、写代码这类更难的任务来评测，因为困惑度已经不太好用了。困惑度 2.5 和 2.3 的差别很难感觉出来，但要花很多钱才能做到。
 
-Perplexity measures how well the model predicts the next word. It does
-not measure whether the model is helpful or truthful or safe or
-creative. A model can have great perplexity and still generate
-harmful content. It can have great perplexity and still hallucinate
-facts. It can have great perplexity and still be boring.
+> 📌 **中文版注：** 上面这几档对应哪个模型，只能当成粗略的印象。困惑度强烈依赖测试集和分词器（见下一节），不同论文的数字没法这样直接排位。
 
-Perplexity also depends on the dataset. A model trained on children's
-books will have low perplexity on children's books and high perplexity
-on legal documents. Perplexity is always relative to the test data.
-Comparing perplexity between models is only meaningful when the models
-are evaluated on the same dataset with the same tokenizer.
+## 困惑度不是一切
 
-Different tokenizers produce different perplexity values for the same
-model on the same data. A tokenizer with a larger vocabulary usually
-gives lower perplexity because each token encodes more information and
-there are fewer predictions to make per sentence. This is why you
-cannot compare perplexity between models that use different tokenizers.
+困惑度衡量的是模型预测下一个词有多准，不衡量模型是否有帮助、是否诚实、是否安全、是否有创意。一个模型可以困惑度很好，却生成有害内容；可以困惑度很好，却编造事实；也可以困惑度很好，却很无聊。
 
-## The relationship to bits per character
+困惑度还取决于数据集。在儿童读物上训练的模型，在儿童读物上困惑度低，在法律文书上困惑度高。困惑度永远是相对测试数据而言的。只有在同一个数据集、用同一个分词器评测时，比较不同模型的困惑度才有意义。
 
-Perplexity can be converted to bits per character. Bits per character
-measures how many bits of information the model needs on average to
-encode each character of text. Lower is better. The relationship is:
+同一个模型在同样的数据上，换个分词器，困惑度就不一样。词表更大的分词器通常给出更低的困惑度，因为每个 token 装的信息更多，每句话要做的预测更少。这就是为什么用不同分词器的模型之间不能比较困惑度。
+
+> 📌 **中文版注：** 结论对，理由说反了。词表越大，每个 token 装的信息越多，猜中**一个** token 就越难，所以按 token 算的困惑度通常反而**更高**；只是一句话要猜的 token 更少。正因为方向说不准，才不能直接比。中文尤其明显：同一段中文，GPT-2 分词器平均每个汉字切 1.89 个 token，中文版自训的分词器只切 0.76 个，两个模型按 token 算的困惑度完全不在一个尺度上。要公平比较，就换算成下一节的「每字符比特数」，或者干脆按每个汉字算平均 loss。
+
+## 和每字符比特数的关系
+
+困惑度可以换算成每字符比特数（bits per character），也就是模型平均需要多少比特的信息来编码文本里的每个字符，越低越好。换算关系是：
 
 ```
 bits_per_character = ln(perplexity) / (ln(2) × characters_per_token)
 ```
 
-For GPT-2 each token covers about 4 characters on average.
+GPT-2 的每个 token 平均覆盖大约 4 个字符。
 
 ```
 perplexity = 20:
@@ -195,18 +144,15 @@ perplexity = 10:
   bits_per_char = ln(10) / (0.693 × 4) ≈ 0.83 bits per character
 ```
 
-This tells you that the model needs about one bit of information per
-character to encode English text. The theoretical minimum entropy of
-English is about 0.6 to 1.0 bits per character. Models are approaching
-that limit. Further improvements in perplexity will require better
-understanding of meaning not just better statistics.
+（困惑度 20 约等于每字符 1.08 比特；困惑度 10 约等于每字符 0.83 比特。）
 
-## Perplexity during training
+这说明模型编码英文文本，每个字符大约需要 1 比特信息。英文的理论最小熵大约是每字符 0.6 到 1.0 比特，模型正在逼近这个极限。困惑度要再往下降，需要的是对意思更好的理解，而不只是更好的统计。
 
-A good training run should show perplexity decreasing smoothly. The
-starting perplexity should be close to the vocabulary size. The final
-perplexity depends on model size and data quality and training
-duration.
+> 📌 **中文版注：** 中文每个 token 平均覆盖的字符数要换成实测值：GPT-2 分词器在中文上是 1 ÷ 1.89 ≈ 0.53 个汉字每 token，中文版自训分词器是 1 ÷ 0.76 ≈ 1.3 个。一个汉字本身的信息量也比一个英文字母大得多，所以中文的「每字符比特数」不能和英文的 1 比特直接比。
+
+## 训练过程中的困惑度
+
+正常的训练过程，困惑度应该平稳下降。起点应该接近词表大小，终点取决于模型大小、数据质量和训练时长。
 
 ```
 Step       Loss    Perplexity
@@ -219,20 +165,15 @@ Step       Loss    Perplexity
 50,000    2.89         18     Good model
 ```
 
-If perplexity stops decreasing before step 10000 something is limiting
-the model. The learning rate might be too low. The model capacity
-might be exhausted. The data might not contain enough patterns to learn
-from. Try increasing the learning rate or the model size or the dataset
-size.
+（第 0 步什么都不会；100 步在学频率；500 步在学词的搭配；1000 步开始有语法；5000 步出现通顺的短语；1 万步句子像样；5 万步是好模型。）
 
-If perplexity decreases on training data but increases on validation
-data the model is overfitting. It is memorizing the training set
-instead of learning general patterns. The training and validation
-curves diverge. Add more dropout or weight decay or use early stopping.
+如果困惑度在 1 万步之前就不降了，说明有东西在限制模型：可能学习率太低，可能模型容量用完了，也可能数据里没有足够的规律可学。试试调高学习率、加大模型或扩大数据集。
 
-## Perplexity of famous models
+如果训练集上的困惑度在降，验证集上的却在升，模型就是过拟合了：它在背训练集，而不是学通用规律，两条曲线会分叉。加大 dropout 或权重衰减，或者提前停止训练。
 
-All numbers are approximate and depend on the evaluation dataset.
+## 著名模型的困惑度
+
+所有数字都是近似值，取决于评测数据集。
 
 ```
 Model                  Params     Perplexity (WikiText-103)
@@ -250,28 +191,18 @@ LLaMA 13B                        ~6
 LLaMA 70B                        ~4
 ```
 
-Notice something. GPT-2 Small at 124 million parameters achieves
-perplexity 19. GPT-3 at 125 million parameters achieves perplexity
-18. Same architecture. Same size. Different training. GPT-3 was
-trained on more data for longer. The extra compute improved perplexity
-even without increasing model size. This is why data quality and
-training duration matter as much as model architecture.
+注意一件事：1.24 亿参数的 GPT-2 Small 困惑度是 19，1.25 亿参数的 GPT-3 是 18。同样的架构，同样的大小，训练方式不同。GPT-3 用了更多数据、训了更久，额外的算力在不加大模型的情况下改善了困惑度。这就是为什么数据质量和训练时长和模型架构一样重要。
 
-## What you need to remember
+> 📌 **中文版注：** 这张表大部分数字找不到出处，请不要引用。能查到的只有 GPT-2 论文里的零样本结果，WikiText-103 上分别是：Small（1.17 亿）37.50、Medium 26.37、Large 22.05、XL（15 亿）17.48，比表里高了一截。GPT-1 没报告这个数据集；GPT-3 论文特意没在 WikiText 上评测（担心训练数据里混进了测试集），只给了 PTB 上的 20.5；LLaMA 论文也没报告 WikiText-103 困惑度。所以表下面「GPT-3 小模型比 GPT-2 好一点」的推论没有依据，不过「数据和训练时长与架构同样重要」这个结论本身是对的，Chinchilla 论文专门研究过这件事。
 
-Perplexity is the exponentiated cross entropy loss. A perplexity of N
-means the model is as uncertain as if it had to pick randomly among N
-options. Lower is better. Random models start at around the vocabulary
-size. Good models reach single digits.
+## 需要记住的
 
-Perplexity translates the abstract loss number into something visual.
-When your loss drops from 10 to 5 your model has gone from being
-confused among 22000 options to being confused among 150 options.
-That is the difference between a model that knows nothing and a model
-that knows something.
+困惑度是交叉熵损失取指数。困惑度为 N，表示模型的不确定程度相当于在 N 个选项里随机挑。越低越好。随机模型从接近词表大小的地方起步，好模型能降到个位数。
 
-Perplexity does not measure helpfulness or truthfulness or safety.
-It only measures how well the model predicts the next word. For
-evaluating whether your model is useful you need other metrics. But
-for tracking whether your model is learning perplexity is the single
-most important number.
+困惑度把抽象的 loss 变成了能想象的东西。loss 从 10 降到 5，模型就从在 22000 个选项里困惑，变成在 150 个选项里困惑。这就是什么都不会的模型和会点东西的模型之间的差别。
+
+困惑度不衡量有没有帮助、是否诚实、是否安全，只衡量模型预测下一个词有多准。要评估模型有没有用，还需要别的指标。但要追踪模型有没有在学，困惑度是最重要的那个数。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

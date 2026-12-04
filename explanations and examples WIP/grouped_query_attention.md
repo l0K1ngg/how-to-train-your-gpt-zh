@@ -1,20 +1,12 @@
-# Grouped Query Attention and Multi-Query Attention
+# 分组查询注意力与多查询注意力
 
-## The short answer
+## 简单说
 
-Standard multi-head attention gives every attention head its own Query
-Key and Value. Grouped Query Attention shares Key and Value heads
-across groups of Query heads. One Key and Value pair serves multiple
-Queries. This cuts the KV cache size dramatically during inference.
-The model quality barely drops. Multi-Query Attention takes this to
-the extreme by using a single Key and Value head for all Query heads.
+标准的多头注意力（MHA）给每个注意力头都配一套自己的查询（Query）、键（Key）和值（Value）。分组查询注意力（Grouped Query Attention，GQA）让一组查询头共用一套键和值，一对 K、V 服务好几个 Q。这能在推理时大幅缩小 KV 缓存，模型质量几乎不掉。多查询注意力（Multi-Query Attention，MQA）走到了极端：所有查询头共用唯一一套 K 和 V。
 
-## Where this matters
+## 用在哪里
 
-Every time the model generates a new token during inference it must
-store the Key and Value vectors for that token in the KV cache. With
-standard multi-head attention the cache stores one K and one V per
-head per layer per token.
+推理时模型每生成一个新 token，都要把这个 token 的键和值向量存进 KV 缓存。用标准多头注意力，缓存里每层、每个 token、每个头都要存一个 K 和一个 V。
 
 ```
 Standard MHA (12 heads):
@@ -32,55 +24,47 @@ MQA (12 Q heads, 1 KV head):
   Memory savings: 12× smaller cache
 ```
 
-The memory savings are real. For a 70 billion parameter model generating
-4096 tokens the KV cache can be gigabytes. Cutting it by 4x or 8x means
-the difference between fitting in GPU memory and crashing.
+（12 个头的标准 MHA：每个新 token 要存 12 个 K、12 个 V。GQA 用 12 个查询头、4 个 KV 头：每个 token 存 4 个 K、4 个 V，缓存缩小 3 倍。MQA 只有 1 个 KV 头：缓存缩小 12 倍。）
 
-## Why this works
+省下来的内存是实打实的。一个 700 亿参数的模型生成 4096 个 token，KV 缓存能有好几个 GB。砍掉 4 倍或 8 倍，就是显存装得下和直接爆显存的区别。
 
-Do we really need twelve separate Key and Value heads. Each head in
-standard MHA has its own perspective on the input. The Query heads
-need this diversity. Different queries look for different patterns.
-Grammar heads look for subject verb agreement. Semantic heads look for
-meaning relationships. Position heads look for word order.
+> 📌 **中文版注：** KV 缓存本身是什么、为什么要存，见 [KV 缓存专题](kv_cache.md)。
 
-But the Keys and Values do not need as much diversity. They represent
-what each token has to offer. A token offers the same fundamental
-information regardless of which Query head is looking at it. The verb
-*sat* offers the same semantic content whether the grammar head or the
-semantic head is querying it. Sharing Keys and Values across heads
-loses little information.
+## 为什么行得通
 
-GQA strikes a balance. A few KV heads provide enough diversity for the
-query heads to find what they need. The optimal ratio is about four to
-eight query heads per KV head. Beyond that the quality drops noticeably.
+真的需要十二套独立的键和值吗？标准 MHA 里每个头都有自己看输入的角度。查询头需要这种多样性，因为不同的查询在找不同的规律：语法头找主谓一致，语义头找意思上的关系，位置头找词序。
 
-## The code change from standard MHA
+但键和值不需要那么多样。它们代表的是每个 token 能提供什么。不管哪个查询头来看，一个 token 能提供的基本信息是一样的：动词 *sat*（坐）不管被语法头还是语义头查询，提供的语义内容都相同。所以让各个头共用键和值，丢失的信息很少。
 
-The difference is minimal. Standard MHA projects to 3 × d_model for
-Q K and V. GQA projects to d_model × d_model + 2 × kv_heads × head_dim.
+GQA 取了个折中：少数几个 KV 头提供的多样性，已经够查询头找到它们要的东西。最合适的比例大约是每个 KV 头配 4 到 8 个查询头，再多质量就会明显下降。
+
+> 📌 **中文版注：** 上面「语法头、语义头、位置头」是帮助理解的比喻。实际训练出来的头分工没有这么清楚，也不是人指定的。
+
+## 和标准 MHA 相比，代码改了什么
+
+改动很小。标准 MHA 把输入投影到 3 × d_model，分给 Q、K、V；GQA 的 Q 还是投影到 d_model，K 和 V 各自只投影到 kv_heads × head_dim。
 
 ```python
-# Standard Multi-Head Attention
+# 标准多头注意力
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_model, num_heads):
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
         self.qkv_proj = nn.Linear(d_model, 3 * d_model, bias=False)
-        # Projects to: Q (d_model) + K (d_model) + V (d_model)
-        # All heads get their own Q, K, V
+        # 投影到：Q（d_model）+ K（d_model）+ V（d_model）
+        # 每个头都有自己的 Q、K、V
 
-# Grouped Query Attention
+# 分组查询注意力
 class GroupedQueryAttention(nn.Module):
     def __init__(self, d_model, num_heads, num_kv_heads):
         self.num_heads = num_heads
         self.num_kv_heads = num_kv_heads
         self.head_dim = d_model // num_heads
 
-        # Q projection: full size (1 per head)
+        # Q 投影：完整大小（每个头一份）
         self.q_proj = nn.Linear(d_model, num_heads * self.head_dim, bias=False)
 
-        # K and V projections: smaller (1 per KV head)
+        # K 和 V 投影：更小（每个 KV 头一份）
         kv_dim = num_kv_heads * self.head_dim
         self.k_proj = nn.Linear(d_model, kv_dim, bias=False)
         self.v_proj = nn.Linear(d_model, kv_dim, bias=False)
@@ -88,20 +72,17 @@ class GroupedQueryAttention(nn.Module):
         self.out_proj = nn.Linear(d_model, d_model, bias=False)
 ```
 
-The key difference: `k_proj` and `v_proj` project to `num_kv_heads × head_dim`
-instead of `num_heads × head_dim`. Fewer KV projections. Less memory.
-Faster inference.
+关键区别：`k_proj` 和 `v_proj` 投影到 `num_kv_heads × head_dim`，而不是 `num_heads × head_dim`。KV 投影更少，内存更省，推理更快。
 
-### The forward pass
+### 前向传播
 
-The forward pass needs one extra step. The KV heads must be repeated to
-match the number of query heads.
+前向传播要多一步：把 KV 头复制几份，凑够和查询头一样的数量。
 
 ```python
 def forward(self, x, mask=None):
     batch, seq, d_model = x.shape
 
-    # Project Q fully, K and V with fewer heads
+    # Q 完整投影，K 和 V 用更少的头
     q = self.q_proj(x)
     q = q.reshape(batch, seq, self.num_heads, self.head_dim)
     q = q.permute(0, 2, 1, 3)
@@ -114,13 +95,13 @@ def forward(self, x, mask=None):
     v = v.reshape(batch, seq, self.num_kv_heads, self.head_dim)
     v = v.permute(0, 2, 1, 3)
 
-    # Repeat KV heads to match query heads
-    # Example: 12 Q heads, 4 KV heads → repeat each KV 3 times
+    # 复制 KV 头，凑够查询头的数量
+    # 例：12 个 Q 头、4 个 KV 头 → 每个 KV 头复制 3 份
     repeat_factor = self.num_heads // self.num_kv_heads
     k = k.repeat_interleave(repeat_factor, dim=1)
     v = v.repeat_interleave(repeat_factor, dim=1)
 
-    # Standard attention from here
+    # 从这里开始就是标准注意力
     scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
     if mask is not None:
         scores = scores.masked_fill(mask == 0, float('-inf'))
@@ -132,68 +113,65 @@ def forward(self, x, mask=None):
     return self.out_proj(output)
 ```
 
-The `repeat_interleave` on line 25 is the only new operation. It takes
-the four KV heads and repeats each one three times to get twelve. The
-twelve query heads can then attend to these repeated KV heads.
+唯一新增的操作是 `repeat_interleave`：把 4 个 KV 头各复制 3 份，得到 12 个，12 个查询头就可以对着这些复制出来的 KV 头做注意力了。
 
-During inference the KV cache stores only `num_kv_heads` Keys and Values
-per layer. The repeat happens on the fly. The computation is the same
-as standard attention. Only the memory footprint changes.
+推理时，KV 缓存每层只存 `num_kv_heads` 份键和值，复制是临时做的。计算和标准注意力一样，变的只是占用的内存。
 
-## Multi-Query Attention: the extreme case
+## 多查询注意力：极端情况
 
-MQA is GQA with `num_kv_heads` set to 1. One Key and one Value for all
-query heads. The repeat factor equals `num_heads`.
+MQA 就是把 `num_kv_heads` 设成 1 的 GQA：所有查询头共用一个键和一个值，复制倍数等于 `num_heads`。
 
 ```python
-# MQA: num_kv_heads = 1
-# k_proj projects to just 1 × head_dim dimensions
-# v_proj projects to just 1 × head_dim dimensions
-# repeat_interleave(num_heads) duplicates to match query heads
+# MQA：num_kv_heads = 1
+# k_proj 只投影到 1 × head_dim 维
+# v_proj 只投影到 1 × head_dim 维
+# repeat_interleave(num_heads) 复制到和查询头一样多
 ```
 
-MQA was introduced by Google in 2019 for translation models. It saves
-the maximum memory but quality drops more than GQA. PaLM and Gemini
-use MQA successfully because their models are large enough that the
-quality loss from sharing is offset by the quality gain from scale.
+MQA 是 Google 在 2019 年为翻译模型提出的。它最省内存，但质量掉得比 GQA 多。PaLM 和 Gemini 成功用上了 MQA，因为它们的模型够大，共享带来的质量损失被规模带来的提升抵消了。
 
-## Which models use which
+> 📌 **中文版注：** MQA 出自 Noam Shazeer 2019 年的论文《Fast Transformer Decoding: One Write-Head is All You Need》；GQA 则是 Google 的 Ainslie 等人 2023 年提出的，论文里还给了一个办法：把已经训好的 MHA 模型的 KV 头分组取平均，再少量继续训练，就能转成 GQA。
 
-| Model | Architecture | Q Heads | KV Heads | Ratio |
+## 哪些模型用了哪种
+
+| 模型 | 结构 | Q 头 | KV 头 | 比例 |
 |---|---|---|---|---|
 | GPT-2 | MHA | 12 | 12 | 1:1 |
 | GPT-3 | MHA | 96 | 96 | 1:1 |
-| LLaMA 1 | MHA | varies | varies | 1:1 |
+| LLaMA 1 | MHA | 不定 | 不定 | 1:1 |
 | LLaMA 2 7B/13B | MHA | 32 | 32 | 1:1 |
 | LLaMA 2 70B | GQA | 64 | 8 | 8:1 |
 | LLaMA 3 8B | GQA | 32 | 8 | 4:1 |
 | LLaMA 3 70B | GQA | 64 | 8 | 8:1 |
 | Mistral 7B | GQA | 32 | 8 | 4:1 |
 | Gemma 7B | MHA | 16 | 16 | 1:1 |
-| PaLM | MQA | varies | 1 | varies |
-| Gemini | MQA | varies | 1 | varies |
+| PaLM | MQA | 不定 | 1 | 不定 |
+| Gemini | MQA | 不定 | 1 | 不定 |
 
-The trend is clear. Smaller models keep MHA because the KV cache is
-small enough anyway. Larger models switch to GQA because the memory
-savings matter at scale. A few very large models push to MQA for
-maximum savings.
+> 📌 **中文版注：** 补几个国产模型（数据来自各自 config.json）：
+>
+> | 模型 | 结构 | Q 头 | KV 头 | 比例 |
+> |---|---|---|---|---|
+> | Qwen2.5-0.5B | GQA | 14 | 2 | 7:1 |
+> | Qwen2.5-7B | GQA | 28 | 4 | 7:1 |
+> | Qwen2.5-72B | GQA | 64 | 8 | 8:1 |
+> | DeepSeek-V2 / V3 | MLA | 128 | 不适用 | 不适用 |
+>
+> DeepSeek 走了另一条路，叫多头潜在注意力（Multi-head Latent Attention，MLA）：不减少头数，而是把 K 和 V 先压缩成一个低维的「潜在向量」存进缓存，用的时候再还原。DeepSeek-V2 论文报告，相比它自己的 67B 稠密模型，KV 缓存减少了 93.3%。
 
-## When to use GQA in your own model
+趋势很清楚：小模型保留 MHA，因为 KV 缓存本来就不大；大模型换成 GQA，因为规模大了省内存很重要；少数超大模型干脆用 MQA，省到极致。
 
-If your model is under about 13 billion parameters MHA is fine. The
-KV cache is small. The memory savings from GQA do not justify the
-engineering complexity.
+## 自己的模型什么时候该用 GQA
 
-If your model is between 13 billion and 70 billion parameters GQA is
-the sweet spot. Use a ratio of 4:1 or 8:1. The memory savings are
-significant. The quality loss is barely measurable.
+模型小于大约 130 亿参数，用 MHA 就行。KV 缓存不大，GQA 省下的内存不值得多出来的工程复杂度。
 
-If your model is over 70 billion parameters and you are serving many
-concurrent users consider MQA. The extreme memory savings let you
-serve more users per GPU. The quality loss is noticeable but the
-economics often win.
+模型在 130 亿到 700 亿参数之间，GQA 是最佳选择。用 4:1 或 8:1 的比例，内存省得多，质量损失几乎测不出来。
 
-## A complete GQA code example
+模型超过 700 亿参数，又要同时服务很多用户，可以考虑 MQA。极致的内存节省能让一块 GPU 服务更多用户。质量损失能感觉到，但经济账往往更划算。
+
+> 📌 **中文版注：** 「130 亿以下用 MHA 就行」已经过时了。上面的表里就能看到，LLaMA 3 8B、Mistral 7B、Qwen2.5 从 0.5B 起全系列都用了 GQA。原因是现在的上下文窗口动辄 32K、128K，小模型的 KV 缓存也会变得很大，而且部署时要同时服务很多请求。对本仓库这种几百万参数、序列长度 128 的教学模型来说，确实用不着。
+
+## 完整的 GQA 代码示例
 
 ```python
 import torch
@@ -243,7 +221,7 @@ class GroupedQueryAttention(nn.Module):
         return self.out_proj(output)
 
 
-# Memory comparison
+# 内存对比
 d_model = 4096
 num_heads = 32
 num_kv_heads = 8
@@ -257,28 +235,24 @@ print(f"MHA KV cache per layer: {mha_kv_size * 2 / 1e6:.1f} MB (bfloat16)")
 print(f"GQA KV cache per layer: {gqa_kv_size * 2 / 1e6:.1f} MB (bfloat16)")
 print(f"Memory savings: {mha_kv_size / gqa_kv_size:.1f}x")
 
-# For 80 layers:
+# 80 层的情况：
 print(f"\nFor an 80 layer model:")
 print(f"MHA total KV cache: {mha_kv_size * 80 * 2 / 1e9:.2f} GB")
 print(f"GQA total KV cache: {gqa_kv_size * 80 * 2 / 1e9:.2f} GB")
 ```
 
-## What you need to remember
+> 📌 **中文版注：** 这段跑出来是每层 MHA 33.6MB、GQA 8.4MB，80 层合计 2.68GB 对 0.67GB。注意这只是**一条** 2048 token 的序列；同时服务 32 个用户，就要再乘 32，MHA 要 86GB，这才是大家拼命压缩 KV 缓存的原因。另外 `dropout` 参数在这段代码里没用上，可以忽略。
 
-Grouped Query Attention shares Key and Value heads across groups of
-Query heads. This reduces the KV cache size during inference by the
-ratio of query heads to KV heads. A ratio of 4:1 or 8:1 is standard.
-The quality loss is minimal. The memory savings are dramatic at scale.
+## 需要记住的
 
-Multi-Query Attention is the extreme case with a single KV head for
-all query heads. Maximum memory savings but noticeable quality loss.
-Used by PaLM and Gemini where the model is large enough to compensate.
+分组查询注意力让一组查询头共用键和值的头，推理时 KV 缓存缩小的倍数就是查询头和 KV 头的比例，标准是 4:1 或 8:1。质量损失很小，规模大了省下的内存非常可观。
 
-The code difference from standard attention is minimal. Separate Q K
-and V projections with different output sizes. One repeat interleave
-operation. The rest of the attention computation is identical.
+多查询注意力是极端情况，所有查询头只用一个 KV 头，内存最省，但质量损失明显。PaLM 和 Gemini 这类足够大、能弥补损失的模型在用。
 
-For models under 13 billion parameters use standard MHA. For larger
-models switch to GQA. The memory savings make the difference between
-a model that serves users and a model that runs out of GPU memory
-after a few hundred tokens.
+代码和标准注意力的差别很小：Q、K、V 分开投影，输出维度不同，再加一个 repeat_interleave 操作，其余注意力计算完全一样。
+
+130 亿参数以下用标准 MHA，更大的模型换成 GQA。省下的内存，决定了一个模型是能正常服务用户，还是生成几百个 token 就爆显存。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

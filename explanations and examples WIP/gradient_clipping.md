@@ -30,7 +30,7 @@ optimizer.step()  # 用裁剪后的梯度更新
 
 从 1990 年代循环神经网络（RNN）的早期起，人们就在用梯度裁剪了。RNN 一步一步地处理序列，每一步梯度都要连乘一次，所以出了名地容易梯度爆炸。解决办法很简单：给梯度设个上限。这招后来被沿用到 Transformer 上，尽管 Transformer 没有同样的连乘问题。事实证明，任何深层网络都能从这道保险里受益。
 
-> 📌 **中文版注：**梯度裁剪真正普及开来，一般认为是 2012~2013 年 Mikolov、Pascanu 等人在 RNN 训练上的工作，特别是 Pascanu 等的《On the difficulty of training recurrent neural networks》（2013），按范数裁剪就是这篇提出的。说"1990 年代就在用"不太准确。
+> 📌 **中文版注**：梯度裁剪真正普及开来，一般认为是 2012~2013 年 Mikolov、Pascanu 等人在 RNN 训练上的工作，特别是 Pascanu 等的《On the difficulty of training recurrent neural networks》（2013），按范数裁剪就是这篇提出的。说"1990 年代就在用"不太准确。
 
 ## 怎么工作
 
@@ -50,7 +50,7 @@ total_norm = total_norm ** 0.5
 
 如果模型有一百万个参数，平均梯度是 0.01，总范数大约是 10。总范数 10 还好办，10000 就危险了。
 
-> 📌 **中文版注：**原文这里写的是"约 100"。按定义算：√(1,000,000 × 0.01²) = √100 = 10，这里已改正。
+> 📌 **中文版注**：原文这里写的是"约 100"。按定义算：√(1,000,000 × 0.01²) = √100 = 10，这里已改正。
 
 ### 第 2 步：需要的话就裁
 
@@ -105,7 +105,7 @@ print(f"Gradient norm after clipping:  {total_norm_after:.4f}")
 print(f"Clipped: {total_norm > 1.0}")
 ```
 
-> 📌 **中文版注：**在本教程自己的训练日志里也能看到梯度裁剪的作用。用了混合精度（GradScaler）时要注意，必须先 `scaler.unscale_(optimizer)` 再裁剪，否则裁的是放大过的梯度。main.py 的 `train` 函数就是这么写的，可以对照着看。
+> 📌 **中文版注**：在本教程自己的训练日志里也能看到梯度裁剪的作用。用了混合精度（GradScaler）时要注意，必须先 `scaler.unscale_(optimizer)` 再裁剪，否则裁的是放大过的梯度。main.py 的 `train` 函数就是这么写的，可以对照着看。
 
 ## 不用它会怎样
 

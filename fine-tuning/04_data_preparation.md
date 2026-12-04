@@ -32,7 +32,7 @@ The capital of France is Paris.
 
 具体用哪些 token 取决于基座模型。LLaMA 用 `[INST]` 和 `[/INST]`，Mistral 用 `<s>[INST]` 和 `[/INST]`，开源对话模型常用 `<|user|>` 和 `<|assistant|>` 这样的标记。token 用错了，模型认不出格式，输出就是一堆乱码。
 
-> 📌 **中文版注：**上面说的是 Llama 2 的格式，Llama 3 已经换成了 `<|start_header_id|>user<|end_header_id|>` 这一套；国内常用的 Qwen 系列用的是 `<|im_start|>user ... <|im_end|>`。实际操作时不建议手写模板，直接调用 Hugging Face 分词器的 `tokenizer.apply_chat_template(messages)`，它会按模型自带的模板拼好，不容易出错。
+> 📌 **中文版注**：上面说的是 Llama 2 的格式，Llama 3 已经换成了 `<|start_header_id|>user<|end_header_id|>` 这一套；国内常用的 Qwen 系列用的是 `<|im_start|>user ... <|im_end|>`。实际操作时不建议手写模板，直接调用 Hugging Face 分词器的 `tokenizer.apply_chat_template(messages)`，它会按模型自带的模板拼好，不容易出错。
 
 ## 需要多少数据
 
@@ -120,7 +120,7 @@ The capital of France is Paris.
 
 每个例子都是一堂独立的小课。模型看到指令，学着产出对应的输出。看过几千个例子后，它也能应付从没见过的指令变体。
 
-> 📌 **中文版注：**如果要做中文微调，可以参考国内常用的中文指令数据集，比如 BELLE、COIG、Firefly 等，在 Hugging Face 和 ModelScope 上都能搜到。
+> 📌 **中文版注**：如果要做中文微调，可以参考国内常用的中文指令数据集，比如 BELLE、COIG、Firefly 等，在 Hugging Face 和 ModelScope 上都能搜到。
 
 ## 要记住的
 

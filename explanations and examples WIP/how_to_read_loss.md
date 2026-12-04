@@ -1,27 +1,18 @@
-# How to Read a Loss Curve
+# 怎么看 loss 曲线
 
-## The short answer
+## 简单说
 
-A loss curve is the single most important diagnostic for training a
-language model. It tells you if the model is learning and if it is
-learning well and if something is broken. A good curve goes down
-smoothly. That is the happy path. Everything else is a problem.
-This guide shows you every common pattern and what to do about it.
+loss 曲线是训练语言模型时最重要的诊断工具。它告诉你模型有没有在学、学得好不好、有没有哪里坏了。好的曲线平稳下降，这是顺利的情况，其他样子都说明有问题。这篇把常见的几种形状都列出来，并告诉你该怎么处理。
 
-## The setup
+## 前提
 
-You are training a model. Every 100 steps you record the loss. You
-plot the steps on the x axis and the loss on the y axis. You want
-the line to go down. But the shape of the line matters more than the
-direction. Two training runs can both have decreasing loss but one
-is doomed and the other is thriving.
+你在训练一个模型，每 100 步记一次 loss，横轴是步数，纵轴是 loss。你希望这条线往下走，但线的**形状**比方向更重要：两次训练的 loss 都在降，一次可能注定失败，另一次却在茁壮成长。
 
-All the examples below use starting loss around 10.8 which is the
-loss of a random model predicting uniformly over GPT-2's 50257
-token vocabulary. Loss equals negative log of one divided by 50257
-which is approximately ln(50257) which is approximately 10.82.
+下面的例子起始 loss 都在 10.8 左右，这是随机模型在 GPT-2 的 50257 个 token 上均匀猜测时的 loss：loss 等于 −log(1/50257)，也就是 ln(50257)，约等于 10.82。
 
-## Pattern 1: The good curve
+> 📌 **中文版注：** 用中文版新增章节里 8000 词表的中文分词器，这个起点是 ln(8000) ≈ 8.99。下面所有图形的纵轴都要相应往下挪，形状的判断方法不变。中文模型的真实 loss 曲线可以看 [用中文训练你的 GPT](../chinese/README.md) 里的训练结果。
+
+## 形状 1：好的曲线
 
 ```
 Loss
@@ -39,26 +30,15 @@ Loss
                     Steps
 ```
 
-The loss starts around 10.8. It drops quickly in the first few
-thousand steps. The drop slows as training continues. The curve is
-smooth. No spikes. No plateaus. This is what successful training
-looks like.
+loss 从 10.8 左右开始，头几千步降得很快，越往后降得越慢。曲线平滑，没有尖刺，没有平台。成功的训练就长这样。
 
-The early rapid drop is the model learning basic patterns. Capital
-letters start sentences. Periods end them. Common words appear in
-predictable positions. These patterns are easy to learn because
-they are consistent. The loss drops fast.
+前期的快速下降，是模型在学基本规律：句子开头大写，句号结束句子，常用词出现在可预测的位置。这些规律很一致，所以好学，loss 降得快。
 
-The later slow descent is the model learning subtle patterns.
-Subject verb agreement. Pronoun resolution. The difference between
-affect and effect. These patterns are harder because they depend
-on long range context and nuanced meaning.
+后期的缓慢下降，是模型在学细微的规律：主谓一致、代词指代、affect 和 effect 的区别。这些规律依赖远距离的上下文和细腻的语义，所以更难。
 
-The curve never plateaus completely because the model always has
-something more to learn. There is always a slightly better set of
-weights that predicts the next word a tiny bit more accurately.
+曲线永远不会完全走平，因为模型总还有东西可学：总存在一组稍好一点的权重，能把下一个词预测得更准一点点。
 
-## Pattern 2: The flat line
+## 形状 2：一条平线
 
 ```
 Loss
@@ -73,27 +53,21 @@ Loss
       0    5k   10k   15k   20k   25k   30k
 ```
 
-The loss never moves. It stays at 10.8 forever. The model is not
-learning at all. This is almost always a bug.
+loss 一动不动，永远停在 10.8。模型完全没在学。这几乎总是 bug。
 
-Possible causes in order of likelihood.
+可能的原因，按可能性排序：
 
-The learning rate is zero or the optimizer is not stepping. Check
-that `optimizer.step()` is called. Check that `optimizer.zero_grad()`
-is called AFTER step not before.
+学习率是 0，或者优化器没有在更新。检查有没有调用 `optimizer.step()`；检查 `optimizer.zero_grad()` 是在 step **之后**调用，而不是之前。
 
-The gradients are zero. A bug in the loss computation. Check that
-the logits and targets are correctly aligned. The logits should be
-for predicting the next token. The targets should be the actual
-next tokens.
+> 📌 **中文版注：** 严格说，`zero_grad()` 放在 `step()` 之后，或者放在下一次 `backward()` 之前，都是对的，常见的写法是每个循环开头先 `zero_grad()`。真正的错误是把它放在 `backward()` 和 `step()` 之间，那样梯度刚算完就被清零了。
 
-The model weights are not updating. Check `weight.grad` after
-`loss.backward()`. It should be non-zero for at least some weights.
+梯度是 0，loss 计算有 bug。检查 logits 和 targets 有没有对齐：logits 应该是对下一个 token 的预测，targets 应该是真实的下一个 token。
 
-The data is broken. Maybe input and target are identical. Maybe all
-targets are the same token. Print a few batches and inspect them.
+模型权重没在更新。`loss.backward()` 之后检查 `weight.grad`，至少有一部分权重的梯度不为 0。
 
-## Pattern 3: Loss spikes
+数据坏了。可能输入和目标完全一样，或者所有目标都是同一个 token。打印几批数据看看。
+
+## 形状 3：loss 尖刺
 
 ```
 Loss
@@ -112,26 +86,17 @@ Loss
                    spike
 ```
 
-The loss was decreasing nicely. Then it jumped up by a factor of
-two or three. The model is still learning but something bad happened.
+loss 本来降得好好的，突然跳高了两三倍。模型还在学，但发生了不好的事。
 
-Cause: gradient explosion. A rare batch of training data contained
-an unusual pattern. The gradients became very large. The weights took
-a large step in a bad direction.
+原因：梯度爆炸。某一批训练数据里有不寻常的模式，梯度变得非常大，权重朝坏的方向迈了一大步。
 
-Fix: add gradient clipping. `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`. Call this after `loss.backward()` and before `optimizer.step()`. Our training code already does this.
+解决办法：加梯度裁剪，`torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`，放在 `loss.backward()` 之后、`optimizer.step()` 之前。我们的训练代码已经这么做了。
 
-If clipping is already in place the max norm might be too high. Try
-reducing from 1.0 to 0.5. If the spikes persist lower the learning
-rate.
+如果已经有裁剪，可能是 max_norm 太大，试着从 1.0 降到 0.5。尖刺还在的话，就降低学习率。
 
-A single spike is not fatal. The model usually recovers. But repeated
-spikes are a sign that something is systematically wrong. The data
-might contain corrupted examples. The learning rate might be too
-high. The architecture might have a bug in how it handles certain
-sequence lengths.
+一次尖刺不致命，模型通常能恢复。但反复出现尖刺，说明有系统性的问题：数据里可能有损坏的样本，学习率可能太高，架构处理某些序列长度时可能有 bug。
 
-## Pattern 4: The plateau
+## 形状 4：平台期
 
 ```
 Loss
@@ -150,25 +115,15 @@ Loss
           plateau starts
 ```
 
-The loss drops to around 6.5 and then stops. No matter how many more
-steps you train the loss refuses to go lower. The model has hit a
-wall.
+loss 降到 6.5 左右就不动了，再怎么训也降不下去，模型撞墙了。
 
-This is called a learning rate plateau. The learning rate is too low
-for the model to escape its current region of weight space. The
-gradients are too small to move the model to a better configuration.
+这叫学习率平台：学习率太低，模型逃不出权重空间里当前这块区域，梯度太小，推不动模型去更好的位置。
 
-Fix: increase the learning rate. If you are using the cosine schedule
-try increasing the peak learning rate from 3e-4 to 1e-3. If you are
-already at the minimum of the schedule restart with a higher peak.
+解决办法：提高学习率。用余弦调度的话，试着把峰值学习率从 3e-4 提到 1e-3。如果已经处在调度的最低点，就用更高的峰值重新开始。
 
-Alternative cause: the model capacity is exhausted. A model with 17
-million parameters trained on 100 megabytes of text can only capture
-so much. The loss cannot go below a certain floor determined by the
-model size and data complexity. To push lower you need a bigger model
-or more data or both.
+另一种原因：模型容量用完了。1700 万参数的模型，在 100MB 文本上训练，能学到的就那么多。loss 有一个由模型大小和数据复杂度决定的下限，要再往下压，就得用更大的模型、更多的数据，或者两样都要。
 
-## Pattern 5: Training loss goes down but validation loss goes up
+## 形状 5：训练 loss 在降，验证 loss 在升
 
 ```
 Loss
@@ -187,19 +142,15 @@ Loss
               overfitting starts
 ```
 
-The training loss keeps decreasing. The validation loss was decreasing
-too but then it started going up. The model is overfitting. It is
-memorizing the training data instead of learning general patterns.
+训练 loss 一直在降。验证 loss 本来也在降，后来开始往上走。模型过拟合了：它在背训练数据，而不是学通用规律。
 
-Fix: stop training at the point where validation loss starts rising.
-This is called early stopping. You do not need to fix the model. You
-just need to stop before it overfits.
+解决办法：在验证 loss 开始上升的地方停止训练，这叫早停（early stopping）。不需要修模型，只要在它过拟合之前停下来就行。
 
-Prevention: increase dropout from 0.1 to 0.2 or 0.3. Increase weight
-decay from 0.1 to 0.2. Use a larger and more diverse training dataset.
-The model cannot memorize data it has not seen enough times.
+预防：把 dropout 从 0.1 提到 0.2 或 0.3；把权重衰减从 0.1 提到 0.2；用更大、更多样的训练数据。模型没法背下它没见过几遍的数据。
 
-## Pattern 6: Loss goes negative or NaN
+> 📌 **中文版注：** 要画出这张图，前提是有验证集。本仓库的 `main.py` 只记录训练 loss，看不到这种形状；中文版的 `chinese/train_chinese.py` 留出了最后 2% 的文本，可以拿它来算验证 loss。
+
+## 形状 6：loss 变成负数或 NaN
 
 ```
 Loss
@@ -218,25 +169,19 @@ Loss
   NaN  NaN  NaN  NaN  NaN  NaN  NaN
 ```
 
-The loss was decreasing. Then it went to zero. Then it became NaN.
-Training is dead. The model is producing infinities or NaN values.
+loss 本来在降，然后掉到 0，再变成 NaN。训练死了，模型在输出无穷大或 NaN。
 
-Cause: numerical overflow. The logits or the loss computation produced
-numbers too large for bfloat16 or float32 to represent. This happens
-when the learning rate is too high and the weights blow up.
+> 📌 **中文版注：** 交叉熵 loss 在数学上不可能是负数。如果真的打印出负的 loss，一定是代码 bug（比如 loss 函数写错、取对数前没做 softmax），而不是数值问题。
 
-Fix: lower the learning rate dramatically. Add gradient clipping.
-Check that you are dividing by `sqrt(head_dim)` in the attention
-scores. Without this division the scores can become large enough that
-`exp(score)` overflows bfloat16. Check that your loss computation is
-correct. Cross entropy with logits of 1000 and targets produces NaN.
+原因：数值溢出。logits 或 loss 计算产生了 bfloat16 或 float32 都表示不了的大数。学习率太高、权重炸掉时就会这样。
 
-If using mixed precision check that the autocast context is set up
-correctly. Some operations like softmax and layer norm should stay
-in float32 for numerical stability. Autocast handles this but only
-if the backend supports it.
+解决办法：大幅降低学习率；加梯度裁剪；检查注意力分数有没有除以 `sqrt(head_dim)`，不除的话分数可能大到让 `exp(score)` 在 bfloat16 下溢出；检查 loss 计算对不对。logits 为 1000 时做交叉熵会得到 NaN。
 
-## Pattern 7: The step function
+> 📌 **中文版注：** 两处补充。一是本仓库在 N 卡上默认跑的是 float16，它的上限只有 65504，比 bfloat16 容易溢出得多，详见 [混合精度专题](mixed_precision.md)。二是「logits 为 1000 就会 NaN」不准确：PyTorch 的 `F.cross_entropy` 内部用了数值稳定的 log-softmax，logits 很大时照样能算；真正会出 NaN 的是自己手写 `torch.log(torch.softmax(...))`，或者 logits 本身已经是 inf。
+
+如果用了混合精度，检查 autocast 上下文设置得对不对。softmax、layer norm 这类运算为了数值稳定应该留在 float32。autocast 会处理，但前提是后端支持。
+
+## 形状 7：台阶形
 
 ```
 Loss
@@ -253,20 +198,13 @@ Loss
       0    5k   10k   15k   20k   25k   30k
 ```
 
-The loss drops suddenly at regular intervals. The drops coincide with
-learning rate changes. The learning rate was reduced by a factor of
-10 and the loss jumped down.
+loss 每隔一段固定的步数就突然下降一截，下降的时间点正好是学习率变化的时候：学习率被除以 10，loss 就往下跳。
 
-Cause: step decay learning rate schedule. Some training setups use
-this intentionally. But the sudden drops can disturb the model's
-momentum. The model took a while to adapt to the old learning rate
-and now the rate changed abruptly.
+原因：阶梯式衰减的学习率调度。有些训练是故意这么设的，但突然的下降可能扰乱模型的动量：模型花了一段时间适应原来的学习率，现在学习率又突然变了。
 
-Preference: use cosine decay instead of step decay. Cosine decay is
-smooth. The model adapts continuously. No sudden jumps. Our training
-code uses cosine warmup with cosine decay. No step changes.
+建议：用余弦衰减代替阶梯衰减。余弦衰减是平滑的，模型能持续适应，没有突变。我们的训练代码用的是余弦预热加余弦衰减，没有阶梯变化。
 
-## Pattern 8: The sawtooth
+## 形状 8：锯齿形
 
 ```
 Loss
@@ -283,35 +221,24 @@ Loss
       0    5k   10k   15k   20k   25k
 ```
 
-The loss bounces up and down every few steps. The overall trend is
-downward but the noise is high.
+loss 每隔几步就上下跳，整体趋势是往下，但噪声很大。
 
-Cause: batch size is too small. Each batch is too small to be
-representative of the overall data distribution. Some batches are
-easy and produce low loss. Others are hard and produce high loss.
-The model overreacts to each batch.
+原因：批太小。每一批都太小，代表不了整体的数据分布：有的批简单，loss 低；有的批难，loss 高。模型对每一批都反应过度。
 
-Fix: increase the batch size or use gradient accumulation to simulate
-a larger batch. Our training code uses gradient accumulation with
-`grad_accum_steps=2`. Try increasing to 4 or 8. The effective batch
-size increases without using more GPU memory.
+解决办法：加大批，或者用梯度累积模拟更大的批。我们的训练代码用了 `grad_accum_steps=2` 的梯度累积，试着调到 4 或 8，等效批大小变大，又不多占显存。
 
-The sawtooth is not necessarily a problem. Even with a good batch
-size some noise is normal. The model learns the average gradient
-direction over many batches. Individual batches can be noisy as long
-as the average is correct.
+锯齿不一定是问题。批大小合适的时候，也会有一些噪声。模型学的是很多批上的平均梯度方向，只要平均是对的，单个批有噪声没关系。
 
-## What you need to remember
+> 📌 **中文版注：** 画图时可以对 loss 做滑动平均（比如每 50 步取平均，或指数滑动平均），锯齿会变平，更容易看清趋势。TensorBoard、Weights & Biases（国内可用 SwanLab）里的 smoothing 滑块就是干这个的。
 
-A good loss curve is smooth and decreasing with a steep early drop
-and a gradual later descent. No spikes. No plateaus. No NaN.
+## 需要记住的
 
-If your curve does not look like Pattern 1 something is wrong. The
-most common fixes are gradient clipping and learning rate adjustment
-and batch size increases and dropout increases. Try them in that
-order.
+好的 loss 曲线平滑下降：前期陡降，后期缓降，没有尖刺，没有平台，没有 NaN。
 
-Always save your loss values during training. A loss curve is a
-debugging tool. Without it you are training blind. With it you can
-diagnose most training problems in seconds by matching the pattern
-to one of the eight patterns above.
+如果你的曲线不像形状 1，就是哪里有问题。最常用的几个办法依次是：梯度裁剪、调整学习率、加大批、加大 dropout，按这个顺序试。
+
+训练时一定要把 loss 存下来。loss 曲线是调试工具，没有它你就是在盲训；有了它，把曲线和上面八种形状一对，大多数训练问题几秒钟就能诊断出来。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>
