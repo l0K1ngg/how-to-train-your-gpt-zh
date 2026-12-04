@@ -1,101 +1,69 @@
-# RMSNorm: The Simplest Normalization That Works
+# RMSNorm：最简单又管用的归一化
 
-## What is it
+## 是什么
 
-RMSNorm stands for Root Mean Square Normalization. It is a tiny
-math operation that keeps numbers inside a neural network from
-growing too large or shrinking too small.
+RMSNorm 是 Root Mean Square Normalization（均方根归一化）的缩写。它是一个很小的数学操作，防止神经网络里的数越变越大或越变越小。
 
-Imagine you are stacking wooden blocks. Each block rests on the
-one below. If one block gets wider the tower leans. If one block
-gets thinner the tower falls. After stacking a hundred blocks the
-size differences multiply and the tower collapses. A neural
-network has the same problem. Values flow through dozens of
-layers. Small differences at the start become huge differences at
-the end. The model becomes unstable and stops learning.
+想象你在搭积木，每一块都压在下面那块上。某一块宽一点，塔就歪；某一块窄一点，塔就倒。搭了一百块之后，大小差异层层累积，塔就塌了。神经网络也有同样的问题：数值要流过几十层，一开始的小差异到最后会变成大差异，模型变得不稳定，学不下去。
 
-RMSNorm fixes this by rescaling every layer's output so all
-values stay in a healthy range. Before the numbers go into the
-next layer RMSNorm makes their average size equal to one. Every
-layer gets clean balanced inputs. The tower stays straight.
+RMSNorm 的办法是把每一层的输出重新缩放，让所有数值都待在健康的范围里。数进入下一层之前，RMSNorm 把它们的平均大小调成 1。每一层拿到的都是干净、均衡的输入，塔就能一直立着。
 
-## Where is it used
+## 用在哪里
 
-RMSNorm appears before every attention layer and every feed
-forward layer inside a transformer block. Two normalizations per
-block. For a twelve block model that is twenty four RMSNorm
-operations for every sentence the model reads.
+RMSNorm 出现在 Transformer 块里每个注意力层和每个前馈层的前面，每块两次。一个 12 块的模型，每读一句话要做 24 次 RMSNorm。
 
 ```
-Transformer Block:
+Transformer 块：
   x → RMSNorm → Attention → +x
     → RMSNorm → SwiGLU   → +x
 ```
 
-It is the very first thing that happens when numbers enter the
-attention layer and the very first thing that happens when
-numbers enter the feed forward layer. It is the gatekeeper. No
-unruly numbers get through.
+数进入注意力层时最先经过它，进入前馈层时也最先经过它。它是守门员，不守规矩的数一个都过不去。
 
-## Why we use it instead of LayerNorm
+## 为什么不用 LayerNorm
 
-The original Transformer paper used LayerNorm. LayerNorm does
-three things to every vector. It subtracts the mean. It divides
-by the standard deviation. Then it applies a learned scale and
-shift. Two of those steps are unnecessary.
+原始 Transformer 论文用的是 LayerNorm。LayerNorm 对每个向量做三件事：减去均值，除以标准差，再乘一个学到的缩放、加一个学到的偏移。其中两步其实没必要。
 
-Subtracting the mean was supposed to help but experiments showed
-it makes no difference. The residual connections already handle
-the centering implicitly. The learnable shift parameter was also
-unnecessary for the same reason.
+减均值本来是想帮忙的，但实验发现有没有它都一样，残差连接已经间接地起到了居中的作用。可学习的偏移参数也出于同样的原因没必要。
 
-RMSNorm drops both. It only calculates the root mean square and
-divides by it. No mean subtraction. No shift parameter. Just a
-simple scale factor that the model can learn.
+RMSNorm 把这两步都去掉了。它只算均方根，然后除以它。不减均值，没有偏移参数，只留一个模型可以学习的缩放系数。
 
 ```
-LayerNorm(x): ((x - mean) / std) × weight + bias   (4 operations)
-RMSNorm(x):   (x / rms(x)) × weight                (2 operations)
+LayerNorm(x): ((x - mean) / std) × weight + bias   （4 步运算）
+RMSNorm(x):   (x / rms(x)) × weight                （2 步运算）
 ```
 
-The result is mathematically simpler and about fifteen percent
-faster. The model trains just as well. Every modern language
-model including LLaMA Mistral and Gemma uses RMSNorm.
+结果是数学上更简单，速度快大约 15%，模型训练效果一样好。LLaMA、Mistral、Gemma 这些现代语言模型都用 RMSNorm。
 
-## When was it invented
+> 📌 **译注：**国内的 Qwen、DeepSeek、GLM 等开源模型也都用 RMSNorm。
 
-RMSNorm was published in 2019 by researchers at Microsoft. They
-showed that you could remove the mean centering and bias from
-LayerNorm with no loss in quality. The idea was picked up by the
-LLaMA team at Meta in 2023. Once the most popular open source
-model used it everyone switched. Now LayerNorm is rare in new
-models.
+## 什么时候发明的
 
-## How it works step by step
+RMSNorm 由微软的研究者在 2019 年发表。他们证明了可以把 LayerNorm 里的减均值和偏置去掉，效果不受影响。2023 年 Meta 的 LLaMA 团队用了这个想法。最流行的开源模型一用，大家就都跟着换了。现在新模型里已经很少见到 LayerNorm。
 
-Let us trace through a concrete example with a vector of four
-numbers flowing through a network layer.
+> 📌 **译注：**RMSNorm 的作者是爱丁堡大学的 Biao Zhang 和 Rico Sennrich（论文《Root Mean Square Layer Normalization》，NeurIPS 2019），不是微软。另外在 LLaMA 之前，Google 的 T5（2019）和 DeepMind 的 Gopher（2021）就已经在用这种不减均值的归一化了。
 
-### Step 1: the numbers arrive
+## 一步步看它怎么算
+
+拿一个 4 个数的向量，看它流过一层时发生了什么。
+
+### 第 1 步：数进来了
 
 ```
 x = [3.2, -1.5, 0.8, -4.1]
 ```
 
-These numbers came out of an attention layer. Some are large.
-Some are negative. If we pass them directly to the next layer the
-math might produce extreme results.
+这些数是注意力层的输出，有的很大，有的是负数。直接送进下一层，算出来的结果可能会很极端。
 
-### Step 2: square every number
+### 第 2 步：每个数平方
 
 ```
 x² = [10.24, 2.25, 0.64, 16.81]
 ```
 
-Squaring makes all numbers positive and amplifies outliers. The
-negative sign on -4.1 disappears when squared.
+平方让所有数都变成正的，也放大了离群值。-4.1 的负号平方后就没了。
 
-### Step 3: take the mean of the squares
+### 第 3 步：对平方求平均
 
 ```
 mean(x²) = (10.24 + 2.25 + 0.64 + 16.81) / 4
@@ -103,62 +71,45 @@ mean(x²) = (10.24 + 2.25 + 0.64 + 16.81) / 4
          = 7.485
 ```
 
-This tells us the average energy of the vector. A value of 7.5
-means the vector is quite spread out.
+这告诉我们这个向量的平均"能量"。7.5 说明这个向量的数相当分散。
 
-### Step 4: take the square root to get the RMS
+### 第 4 步：开根号，得到 RMS
 
 ```
 rms = sqrt(7.485) = 2.736
 ```
 
-The root mean square is about 2.7. This is the typical magnitude
-of a number in this vector. Most values are roughly 2.7 away from
-zero on average.
+均方根大约是 2.7，这是这个向量里一个数的典型大小：平均来说，每个数离 0 大约 2.7。
 
-### Step 5: divide every number by the RMS
+### 第 5 步：每个数除以 RMS
 
 ```
 x / rms = [3.2/2.736, -1.5/2.736, 0.8/2.736, -4.1/2.736]
         = [1.169, -0.548, 0.292, -1.498]
 ```
 
-Now the root mean square of this new vector is exactly 1.0. Every
-number has been scaled down proportionally. The shape of the
-vector is preserved. Only its size changed.
+现在这个新向量的均方根正好是 1.0。每个数都按同样的比例缩小了，向量的"形状"没变，只是大小变了。
 
-### Step 6: apply a learned weight per dimension
+### 第 6 步：每个维度乘一个学到的权重
 
-The model has a weight parameter for each dimension. It starts at
-1.0 and learns during training.
+模型给每个维度准备了一个权重参数，初始值是 1.0，训练时慢慢学。
 
 ```
-weight = [0.95, 1.12, 0.88, 1.05]  (learned during training)
+weight = [0.95, 1.12, 0.88, 1.05]  （训练中学到的）
 
 output = [1.169×0.95, -0.548×1.12, 0.292×0.88, -1.498×1.05]
        = [1.111, -0.614, 0.257, -1.573]
 ```
 
-The weight lets the model decide which dimensions should be
-louder and which should be quieter. A weight above 1.0 amplifies
-that dimension. A weight below 1.0 quiets it. This is the only
-learnable part of RMSNorm. Everything else is pure math with no
-parameters.
+这个权重让模型自己决定哪些维度该响一点、哪些该轻一点。大于 1.0 就放大这个维度，小于 1.0 就压低。这是 RMSNorm 里唯一可学习的部分，其余都是没有参数的纯计算。
 
-## Why the weight matters
+## 权重为什么重要
 
-Without the learned weight the model would be forced to keep
-every dimension at exactly the same scale after normalization.
-That is too restrictive. Some dimensions carry more important
-information than others. The weight lets the model preserve those
-differences after normalization.
+没有这个可学习的权重，模型就只能让归一化后的每个维度都保持完全相同的尺度，这限制太死了。有些维度承载的信息比别的更重要，权重让模型在归一化之后还能保留这些差异。
 
-Think of it like adjusting the volume of different instruments in
-a song. RMSNorm makes sure the overall volume is always the same.
-The weights let the drummer be a little louder and the violin a
-little softer while keeping that constant overall volume.
+可以想成调一首歌里各个乐器的音量。RMSNorm 保证总音量永远不变；权重让鼓手稍微响一点、小提琴稍微轻一点，总音量依然不变。
 
-## A tiny code example
+## 一个小代码例子
 
 ```python
 import torch
@@ -167,17 +118,17 @@ import torch.nn as nn
 class RMSNorm(nn.Module):
     def __init__(self, d_model, eps=1e-6):
         super().__init__()
-        # One learned weight per dimension
+        # 每个维度一个可学习的权重
         self.weight = nn.Parameter(torch.ones(d_model))
-        self.eps = eps  # Tiny number to prevent division by zero
+        self.eps = eps  # 很小的数，防止除以零
 
     def forward(self, x):
-        # Square every number and average over the last dimension
+        # 每个数平方，在最后一个维度上求平均
         rms = torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
-        # Normalize and apply learned weight
+        # 归一化，再乘以学到的权重
         return x * rms * self.weight
 
-# Test it
+# 测试一下
 norm = RMSNorm(d_model=4)
 x = torch.tensor([[3.2, -1.5, 0.8, -4.1]])
 
@@ -186,13 +137,15 @@ print(f"Input:  {x}")
 print(f"Output: {output}")
 print()
 
-# Verify RMS is 1
+# 验证 RMS 等于 1
 rms_check = torch.sqrt(output.pow(2).mean())
 print(f"RMS of output: {rms_check.item():.4f}")
 print(f"Close to 1.0: {abs(rms_check.item() - 1.0) < 0.01}")
 ```
 
-Running this code you will see something like:
+> 📌 **译注：**`torch.rsqrt` 是"平方根的倒数"，即 1/√x，所以这里是乘以 rms 而不是除以。变量名叫 rms 其实有点误导，它存的是 1/RMS。
+
+运行后你会看到类似这样的输出：
 
 ```
 Input:  tensor([[ 3.2000, -1.5000,  0.8000, -4.1000]])
@@ -202,38 +155,29 @@ RMS of output: 1.0000
 Close to 1.0: True
 ```
 
-The output has the same shape as the input. The relative sizes of
-the four numbers are preserved. Only the overall scale was changed
-to make the RMS exactly one.
+输出和输入形状一样，四个数之间的相对大小也没变，只是整体缩放到均方根正好为 1。
 
-## RMSNorm versus LayerNorm versus nothing
+## RMSNorm、LayerNorm 和什么都不用
 
-What happens if you remove normalization entirely from a deep
-transformer with ninety six layers.
+如果把一个 96 层的深层 Transformer 里的归一化全部去掉，会怎样？
 
 ```
-Without normalization:  Values drift. By layer 50 some numbers
-are 100 times their original size. Others are 0.01 times. The
-model cannot learn. Training diverges.
+不用归一化：数值漂移。到第 50 层，有的数变成原来的 100 倍，
+有的变成 0.01 倍。模型学不动，训练发散。
 
-With LayerNorm:  Values stay controlled. The model trains but the
-mean centering and bias add compute without helping. Slightly
-slower than necessary.
+用 LayerNorm：数值受控，模型能训练，但减均值和偏置
+多花了算力却没帮上忙，比必要的稍慢。
 
-With RMSNorm:  Values stay controlled. The model trains. No
-wasted compute on mean centering. The fastest option that works.
+用 RMSNorm：数值受控，模型能训练，不在减均值上浪费算力。
+是能用的方案里最快的。
 ```
 
-## What you need to remember
+## 要记住的
 
-RMSNorm keeps numbers from exploding or vanishing as they flow
-through dozens of transformer layers. It divides every vector by
-its root mean square to force the average magnitude to exactly 1.0.
-Then it lets the model learn per dimension weights to adjust
-individual volumes.
+RMSNorm 防止数值在流过几十层 Transformer 时爆炸或消失。它把每个向量除以自己的均方根，让平均大小正好是 1.0，再让模型为每个维度学一个权重，单独调音量。
 
-It is simpler and faster than LayerNorm because it skips two
-unnecessary steps. Every modern language model uses it. It is one
-of those small details that makes the difference between a model
-that trains and a model that diverges into nonsense after twenty
-layers.
+它比 LayerNorm 简单、快，因为省掉了两个没必要的步骤。每个现代语言模型都在用。模型是能训下去，还是二十层之后就发散成胡言乱语，差别往往就在这种小细节上。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

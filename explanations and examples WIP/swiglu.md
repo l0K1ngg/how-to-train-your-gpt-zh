@@ -1,120 +1,89 @@
-# SwiGLU: The Smart Activation Function
+# SwiGLU：会"看情况放行"的激活函数
 
-## What is it
+## 是什么
 
-SwiGLU is the activation function used inside the feed forward
-network of modern transformers. An activation function decides
-how much information passes through a layer. Old activation
-functions were simple on or off switches. SwiGLU is smarter. It
-has a second path that acts like a gate. The gate learns when to
-let information through and when to block it.
+SwiGLU 是现代 Transformer 前馈网络里用的激活函数。激活函数决定有多少信息能通过一层。老式激活函数就是个简单的开关，要么开要么关。SwiGLU 聪明一些：它多了一条像闸门一样的通路，闸门自己学会什么时候放信息过去、什么时候拦住。
 
-Think of it like a water faucet. ReLU is a faucet that is either
-fully open or fully closed. Nothing in between. SwiGLU is a
-faucet you can turn to any position. A little open for a trickle.
-Half open for moderate flow. Fully open when you need everything.
-The model learns the right position for every input.
+可以想成水龙头。ReLU 是只有全开和全关两档的水龙头，没有中间状态。SwiGLU 是能拧到任意位置的水龙头：开一点是细流，开一半是中等水量，全开就是全部放行。模型会为每个输入学会拧到合适的位置。
 
-## Where is it used
+## 用在哪里
 
-SwiGLU lives inside every transformer block. It replaces the
-older activation functions inside the feed forward network. Every
-time the model processes a token through the FFN layer SwiGLU
-decides what information to keep and what to throw away.
+SwiGLU 在每个 Transformer 块里面，替代前馈网络里的老式激活函数。每次一个 token 经过前馈层，都由 SwiGLU 决定哪些信息留下、哪些扔掉。
 
 ```
-Transformer Block:
+Transformer 块：
   x → RMSNorm → Attention → +x
     → RMSNorm → SwiGLU FFN → +x
                    ^^^^^^
-                   This part
+                   就是这里
 ```
 
-LLaMA PaLM Gemini and most models built since 2022 use SwiGLU.
-GPT-2 and GPT-3 used GELU which was the previous best. SwiGLU
-beats GELU at every scale.
+LLaMA、PaLM、Gemini 以及 2022 年以后的大多数模型都用 SwiGLU。GPT-2 和 GPT-3 用的是 GELU，那是之前最好的选择。SwiGLU 在各种规模上都胜过 GELU。
 
-## Why we use it instead of ReLU or GELU
+> 📌 **译注：**国内的 Qwen、DeepSeek、GLM、Baichuan 等开源模型也都用 SwiGLU。"各种规模都胜过"出自 Shazeer 论文里的实验，属于经验结论，不是理论保证。
 
-ReLU is the simplest activation. It outputs zero for negative
-numbers and does nothing for positive numbers.
+## 为什么不用 ReLU 或 GELU
+
+ReLU 是最简单的激活函数：负数输出 0，正数原样输出。
 
 ```
 ReLU(x): max(0, x)
 
-ReLU(-3.2) = 0    (blocked)
-ReLU(0.5)  = 0.5  (passed)
-ReLU(4.1)  = 4.1  (passed)
+ReLU(-3.2) = 0    （被拦住）
+ReLU(0.5)  = 0.5  （放行）
+ReLU(4.1)  = 4.1  （放行）
 ```
 
-The problem with ReLU is the hard cutoff at zero. Any negative
-value is completely killed. The information is gone forever. This
-is called the dying ReLU problem. Neurons that receive only
-negative inputs never activate again. They become dead weight.
+ReLU 的问题在于 0 处一刀切。任何负值都被彻底抹掉，信息永远没了。这叫"ReLU 死亡"问题：只收到负输入的神经元再也不会被激活，成了摆设。
 
-GELU fixes this by making the cutoff smooth. Instead of a hard
-zero GELU outputs very small values for negative inputs.
+GELU 把这一刀切改成了平滑过渡。负输入不再直接变 0，而是输出很小的值。
 
 ```
-GELU(-3.2) ≈ -0.002  (mostly blocked but not dead)
-GELU(0.5)  ≈ 0.346   (partially passed)
-GELU(4.1)  ≈ 4.100   (mostly passed)
+GELU(-3.2) ≈ -0.002  （基本拦住，但没死）
+GELU(0.5)  ≈ 0.346   （部分放行）
+GELU(4.1)  ≈ 4.100   （基本全放行）
 ```
 
-GELU is better than ReLU but still has one decision point. Every
-input gets the same treatment. There is no way for the model to
-decide *this* input should pass through more than *that* input.
+GELU 比 ReLU 好，但它还是只有一个判断标准，所有输入一视同仁。模型没办法决定"**这个**输入应该比**那个**输入放得更多"。
 
-SwiGLU adds a gate. The input splits into two paths. One path
-computes values like a normal activation. The other path computes
-how much of those values to keep. The gate and the values are
-computed from the same input using different learned weights.
+SwiGLU 加了一道闸门。输入分成两条路：一条像普通激活函数那样算出值，另一条算出这些值该保留多少。两条路用的是同一个输入，但权重不同，各自学习。
 
 ```
 SwiGLU(x) = (SiLU(x × W₁)) × (x × W₂)
 
-Path 1 (values): SiLU(x × W₁) → the information
-Path 2 (gate):   x × W₂       → how much information to pass
+第 1 条路（值）：  SiLU(x × W₁) → 信息本身
+第 2 条路（闸门）：x × W₂       → 放多少信息过去
 ```
 
-The gate can output any number. If the gate outputs 0.1 the value
-path is reduced to ten percent. If the gate outputs 5.0 the value
-path is amplified five times. The model learns what to amplify
-and what to suppress. This is why SwiGLU outperforms both ReLU
-and GELU at large scale.
+闸门可以输出任何数。闸门输出 0.1，值就只剩一成；闸门输出 5.0，值就放大五倍。模型自己学会该放大什么、压低什么。这就是 SwiGLU 在大规模模型上比 ReLU 和 GELU 都好的原因。
 
-## When was it invented
+## 什么时候发明的
 
-The paper that introduced SwiGLU was published in 2020 by Noam
-Shazeer a well known researcher who also co invented the
-transformer. The paper compared many activation variants and
-found that gated linear units consistently won. PaLM adopted it
-in 2022. LLaMA adopted it in 2023. Now it is the standard.
+提出 SwiGLU 的论文发表于 2020 年，作者是 Noam Shazeer，他也是 Transformer 的共同发明人之一。论文比较了很多激活函数的变体，发现门控线性单元一直胜出。PaLM 在 2022 年采用了它，LLaMA 在 2023 年采用，现在它已经是标准做法。
 
-## How it works step by step
+## 一步步看它怎么算
 
-Let us trace a single number flowing through SwiGLU.
+我们跟着一个数走一遍 SwiGLU。
 
-### The setup
+### 准备
 
 ```
-Input x = 1.5
+输入 x = 1.5
 
-Weights (learned during training):
-W₁ = 0.8   (for the value path)
-W₂ = 2.0   (for the gate path)
+权重（训练时学到的）：
+W₁ = 0.8   （值那条路）
+W₂ = 2.0   （闸门那条路）
 ```
 
-### Path 1: compute the value
+### 第 1 条路：算值
 
-First multiply the input by W₁.
+先把输入乘以 W₁。
 
 ```
 x × W₁ = 1.5 × 0.8 = 1.2
 ```
 
-Then apply SiLU. SiLU is also called the Swish function. It is
-x multiplied by the sigmoid of x.
+再过 SiLU。SiLU 也叫 Swish 函数，就是 x 乘以 x 的 sigmoid。
 
 ```
 SiLU(1.2) = 1.2 × sigmoid(1.2)
@@ -127,59 +96,51 @@ sigmoid(1.2) = 1 / (1 + e^(-1.2))
 SiLU(1.2) = 1.2 × 0.769 = 0.922
 ```
 
-SiLU gives 0.922. This is the processed value.
+SiLU 得到 0.922，这是处理后的值。
 
-### Path 2: compute the gate
+### 第 2 条路：算闸门
 
-Simply multiply the input by W₂.
+直接把输入乘以 W₂。
 
 ```
 x × W₂ = 1.5 × 2.0 = 3.0
 ```
 
-The gate value is 3.0. This means let three times the information
-through. The gate is open wide.
+闸门值是 3.0，意思是放三倍的信息过去，闸门大开。
 
-### Combine the two paths
+### 两条路合起来
 
-Multiply the value by the gate.
+把值乘以闸门。
 
 ```
 output = 0.922 × 3.0 = 2.766
 ```
 
-If the gate had been smaller like 0.1 the output would have been
-0.092. If the gate had been zero the output would have been zero.
-The gate controls everything.
+如果闸门小一点，比如 0.1，输出就是 0.092；闸门是 0，输出就是 0。一切由闸门说了算。
 
-### What about negative inputs
+### 负输入呢
 
-Let us try an input of -2.0.
+试试输入 -2.0。
 
 ```
 x = -2.0
 
-Path 1 (value):
+第 1 条路（值）：
   x × W₁ = -2.0 × 0.8 = -1.6
   SiLU(-1.6) = -1.6 × sigmoid(-1.6)
   sigmoid(-1.6) = 1 / (1 + e^1.6) = 1 / 5.953 = 0.168
   SiLU(-1.6) = -1.6 × 0.168 = -0.269
 
-Path 2 (gate):
+第 2 条路（闸门）：
   x × W₂ = -2.0 × 2.0 = -4.0
 
-Combine:
+合起来：
   output = -0.269 × (-4.0) = 1.076
 ```
 
-Even though the input was negative the output is positive. That
-is because both the value path and the gate path became negative
-and negative times negative equals positive. The gating mechanism
-gives the model extra flexibility to transform negative signals
-into positive ones when needed. ReLU would have just output zero
-and lost all information.
+输入是负的，输出却是正的。因为值和闸门两条路都变成了负数，负负得正。门控机制让模型在需要时可以把负信号变成正信号，多了一份灵活。换成 ReLU，这里直接输出 0，信息全丢了。
 
-## A tiny code example
+## 一个小代码例子
 
 ```python
 import torch
@@ -195,14 +156,14 @@ class SwiGLU(nn.Module):
         self.w3 = nn.Linear(hidden_dim, d_model, bias=False)
 
     def forward(self, x):
-        # Path 1: values processed by SiLU
+        # 第 1 条路：经过 SiLU 的值
         values = F.silu(self.w1(x))
-        # Path 2: gates controlling how much passes
+        # 第 2 条路：控制放行多少的闸门
         gates = self.w2(x)
-        # Combine and project back to original size
+        # 合起来，再投影回原来的维度
         return self.w3(values * gates)
 
-# Test with random input
+# 用随机输入测试
 d_model = 4
 ffn = SwiGLU(d_model)
 x = torch.tensor([[1.5, -2.0, 0.3, 4.1]])
@@ -213,7 +174,7 @@ print(f"Output: {output}")
 print(f"Shape preserved: {x.shape == output.shape}")
 ```
 
-Running this code you will see something like:
+运行后你会看到类似这样的输出：
 
 ```
 Input:  tensor([[ 1.5000, -2.0000,  0.3000,  4.1000]])
@@ -221,40 +182,30 @@ Output: tensor([[-1.234,  0.567, -0.891,  2.345]])
 Shape preserved: True
 ```
 
-## Why the expansion factor matters
+> 📌 **译注：**权重是随机初始化的，每次运行 Output 的数字都不一样，上面只是示意。能确定的只有最后一行 `True`。
 
-Notice the hidden dimension in the code is four times larger than
-the input dimension. This is the expansion factor. The network
-goes from d_model to four times d_model and back again.
+## 扩展倍数为什么重要
+
+注意代码里的隐藏维度是输入维度的四倍，这就是扩展倍数。网络先从 d_model 扩到四倍 d_model，再缩回来。
 
 ```
 768 → 3072 → 768
 ```
 
-This expand then contract pattern gives the network room to
-transform information. In the middle layer there are many more
-neurons than at the input or output. This is like widening a pipe
-to let more water flow through before narrowing it again. The
-extra width lets the model learn more complex transformations.
+这种先扩再缩的结构，给了网络加工信息的空间。中间那层的神经元比输入输出多得多，好比先把水管加粗，让更多水流过，再收窄。多出来的宽度让模型能学更复杂的变换。
 
-SwiGLU uses three weight matrices instead of the two that ReLU
-or GELU networks use. The extra matrix is for the gate. This
-makes SwiGLU about fifty percent larger than a standard FFN at
-the same expansion factor. For our GPT-2 scale model this adds
-about twenty eight million extra parameters. Every one of those
-parameters contributes to better performance.
+SwiGLU 用三个权重矩阵，而 ReLU 或 GELU 网络只用两个，多出来的那个给闸门用。所以同样的扩展倍数下，SwiGLU 比普通 FFN 大约多 50% 参数。对我们 GPT-2 规模的模型，这会多出大约 2800 万参数。每一个参数都在为效果出力。
 
-## What you need to remember
+> 📌 **译注：**为了不多出这 50% 参数，LLaMA 实际把隐藏维度取成约 8/3 × d_model（而不是 4 倍），这样三个矩阵的参数总量和普通 4 倍 FFN 持平。本教程为了简单直接用了 4 倍，详见第 6 章的译注。
 
-SwiGLU is a gated activation function. It splits the feed forward
-network into a value path and a gate path. The gate controls how
-much of each value passes through. This is more flexible than
-ReLU or GELU which treat every input the same way.
+## 要记住的
 
-The SiLU function on the value path provides smooth non linearity.
-The gate on the control path provides adaptive filtering. Together
-they outperform every older activation function at large scale.
+SwiGLU 是一种带闸门的激活函数。它把前馈网络拆成值和闸门两条路，闸门控制每个值能通过多少。这比对所有输入一视同仁的 ReLU 和 GELU 更灵活。
 
-Every modern language model uses SwiGLU. It is one extra matrix
-multiplication per forward pass for a measurable improvement in
-every metric that matters.
+值那条路上的 SiLU 提供平滑的非线性，闸门那条路提供自适应的过滤。两者合起来，在大规模模型上胜过所有老式激活函数。
+
+每个现代语言模型都用 SwiGLU。每次前向传播多做一次矩阵乘法，换来的是各项关键指标上实打实的提升。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

@@ -1,164 +1,108 @@
-# Weight Tying: Two Jobs One Matrix
+# 权重共享：一个矩阵干两份活
 
-## What is it
+## 是什么
 
-Weight tying means using the same weight matrix for the embedding
-layer and the output layer. The embedding layer turns token IDs
-into vectors. The output layer turns vectors back into token
-probabilities. They are inverse operations. They share one
-matrix.
+权重共享是让嵌入层和输出层用同一个权重矩阵。嵌入层把 token ID 变成向量，输出层把向量变回各个 token 的概率。这两个操作互为逆过程，于是共用一个矩阵。
 
-Think of it like a bilingual dictionary. You can look up an
-English word to find its French translation. Or you can look up
-a French word to find its English translation. It is the same
-dictionary used in two directions. Weight tying is the same idea
-applied to neural networks. One matrix serves both the input side
-and the output side.
+可以想成一本汉英词典：你可以查中文找英文，也可以反过来查英文找中文，是同一本词典的两种用法。权重共享就是把这个思路用在神经网络上：一个矩阵同时服务于输入端和输出端。
 
-## Where is it used
+## 用在哪里
 
-Weight tying connects the very first layer and the very last
-layer of the model. The token embedding and the language model
-head share weights.
+权重共享把模型的第一层和最后一层连在一起：token 嵌入和语言模型头（LM head）共用权重。
 
 ```
-Input tokens
-  → Token Embedding (matrix A of size 50257 × 768)
-    → Transformer blocks
-      → Final normalization
-        → LM Head (shares matrix A, used as 768 × 50257)
-          → Output logits
+输入 token
+  → Token 嵌入（矩阵 A，大小 50257 × 768）
+    → Transformer 块
+      → 最后的归一化
+        → LM Head（共用矩阵 A，当作 768 × 50257 用）
+          → 输出 logits
 ```
 
-In code it is a single line.
+代码里就一行：
 
 ```python
 self.token_embedding.weight = self.lm_head.weight
 ```
 
-This makes both attributes point to the same tensor in memory.
-Changing one changes the other because they are literally the
-same bytes.
+这让两个属性指向内存里的同一个张量。改一个，另一个也跟着变，因为它们本来就是同一块内存。
 
-## Why we use it
+## 为什么用它
 
-The most obvious reason is saving parameters. The embedding
-matrix has size vocabulary times embedding dimension. For GPT-2
-Small that is 50257 times 768 which equals about 38.6 million
-numbers. The output matrix has the same size. Without tying these
-would be two separate matrices consuming about 77 million
-parameters just for input and output. With tying they become one
-matrix. We save 38.6 million parameters.
+最明显的理由是省参数。嵌入矩阵的大小是词表大小乘以嵌入维度。GPT-2 Small 是 50257 × 768，约 3860 万个数。输出矩阵一样大。不共享的话，光输入和输出就要两个矩阵，约 7700 万参数；共享之后只有一个，省下 3860 万。
 
-That is about thirty percent of the total model size for GPT-2
-Small. For larger models the savings are even greater. GPT-3
-Large with a vocabulary of 50257 and an embedding dimension of
-12288 would waste over 600 million parameters on a second copy
-of the embedding matrix. Those parameters can be better spent on
-more transformer blocks.
+这大约是 GPT-2 Small 总参数量的三成。模型越大省得越多：词表 50257、嵌入维度 12288 的最大号 GPT-3，如果再存一份嵌入矩阵，要多花 6 亿多参数。这些参数拿去多堆几层 Transformer 更划算。
 
-The less obvious reason is better learning. The embedding matrix
-is the gateway into the model. Every token passes through it on
-the way in. The output matrix is the gateway out of the model.
-Every prediction passes through it on the way out. When the
-model gets a prediction wrong the gradient flows backward through
-the output matrix and all the way to the embedding matrix. Since
-they are the same matrix the embedding vectors get gradient
-signals from two directions. The forward pass through the
-embedding layer and the backward pass through the output layer
-both update the same numbers. This dual signal helps each
-embedding vector converge to a better representation.
+不那么明显的理由是学得更好。嵌入矩阵是进入模型的大门，每个 token 进来都要经过它；输出矩阵是走出模型的大门，每个预测出去都要经过它。模型预测错了，梯度从输出矩阵一路反传回嵌入矩阵。既然是同一个矩阵，嵌入向量就同时从两个方向拿到梯度信号：作为输入被用到时一份，作为输出被打分时一份，都更新同一组数。双重信号帮助每个嵌入向量收敛到更好的表示。
 
-The third reason is mathematical elegance. The embedding layer
-maps token IDs to vectors. The output layer maps vectors to
-token probabilities. If the model has learned good embeddings
-then the same vectors that represent a token on the input side
-should be useful for predicting that token on the output side.
-Tying the weights enforces this consistency. A token's embedding
-vector is also the vector that the model uses to score that token
-as a possible next word. If the token *cat* has embedding vector
-v then the model's score for predicting *cat* is the dot product
-of the current hidden state with v. The embedding serves double
-duty as a representation and as a classification weight.
+第三个理由是数学上漂亮。嵌入层把 token ID 映射成向量，输出层把向量映射成 token 概率。如果模型学到了好的嵌入，那么在输入端代表某个 token 的向量，在输出端也应该适合用来预测这个 token。共享权重强制了这种一致性：一个 token 的嵌入向量，同时也是模型给这个 token 打"下一个词"分数时用的向量。如果 *cat* 的嵌入向量是 v，那模型预测 *cat* 的分数，就是当前隐藏状态和 v 的点积。嵌入向量既当表示，又当分类权重。
 
-## When was it invented
+## 什么时候发明的
 
-Weight tying was used in the original transformer paper in 2017.
-It was not a new idea at the time. Earlier language models like
-word2vec published in 2013 used tied input and output embeddings.
-It has been standard practice for language models ever since.
-GPT-2 and GPT-3 both use weight tying. LLaMA uses weight tying.
-Every model in this tutorial uses weight tying.
+2017 年的原始 Transformer 论文就用了权重共享。这在当时已经不是新想法：2013 年发表的 word2vec 等更早的语言模型就共享了输入和输出嵌入。从那以后它一直是语言模型的标准做法。GPT-2 和 GPT-3 都用权重共享，LLaMA 也用，本教程的所有模型都用。
 
-There are cases where weight tying is not used. Some very large
-models separate the embedding and output matrices to allow the
-output layer to have a different structure from the input layer.
-But for most models including ours weight tying is the right
-choice. The parameter savings are too large to ignore and the
-dual gradient signal is genuinely helpful during training.
+> 📌 **译注：**这段有两处和事实不符。一是 word2vec 的输入向量和输出向量是两套独立的参数，并没有共享；把语言模型的输入输出嵌入绑在一起，是 2016~2017 年 Press & Wolf、Inan 等人的论文提出并论证的。二是 LLaMA 1/2 和 Llama 3 的主力尺寸并不共享，只有 Llama 3.2 的 1B、3B 等小模型共享（第 11 章也有说明）。国内的 Qwen2.5 同样是小尺寸（0.5B~3B）共享、大尺寸不共享。
 
-## How it works in practice
+也有不用权重共享的情况。一些很大的模型会把嵌入矩阵和输出矩阵分开，好让输出层的结构和输入层不一样。但对大多数模型，包括我们的模型，权重共享都是对的选择：省下的参数多到不能忽视，双向梯度信号对训练也确实有帮助。
 
-Let us trace what happens when we train with tied weights.
+## 实际是怎么运作的
 
-### Forward pass with tied weights
+我们跟着训练过程走一遍共享权重。
+
+### 前向传播
 
 ```
-Step 1: Token 3797 ("cat") enters the model
-Step 2: Embedding layer looks up row 3797 of matrix A
-Step 3: Row 3797 is the embedding vector for "cat" [768 numbers]
-Step 4: The vector flows through transformer blocks
-Step 5: The hidden state reaches the output layer
-Step 6: Output layer multiplies hidden state by matrix A^T
-Step 7: Row 3797 of A^T is column 3797 of A
-Step 8: This is the same vector that represented "cat" on input
-Step 9: The dot product gives the score for predicting "cat"
+第 1 步：Token 3797（"cat"）进入模型
+第 2 步：嵌入层查矩阵 A 的第 3797 行
+第 3 步：第 3797 行就是 "cat" 的嵌入向量 [768 个数]
+第 4 步：这个向量流过各个 Transformer 块
+第 5 步：隐藏状态到达输出层
+第 6 步：输出层把隐藏状态乘以矩阵 A^T
+第 7 步：A^T 的第 3797 列就是 A 的第 3797 行
+第 8 步：这正是输入端代表 "cat" 的那个向量
+第 9 步：点积就是预测 "cat" 的分数
 ```
 
-Notice that the same vector appears twice. Once as the
-representation of *cat* at the input. Once as the prediction
-target for *cat* at the output. The model is forced to make
-these two uses consistent.
+> 📌 **译注：**原文第 7 步写的是"A^T 的第 3797 行是 A 的第 3797 列"，行列说反了，这里已改正。
 
-### Backward pass with tied weights
+注意同一个向量出现了两次：一次是输入端 *cat* 的表示，一次是输出端预测 *cat* 时的目标。模型被迫让这两种用法保持一致。
+
+### 反向传播
 
 ```
-Step 1: The model predicts wrong (true word was "mat" not "dog")
-Step 2: Loss is computed
-Step 3: Gradient flows to the output layer
-Step 4: The gradient updates row 3797 of matrix A
-        (because cat was one of the wrong predictions)
-Step 5: The same gradient also flows back through the model
-Step 6: Eventually reaches the embedding layer
-Step 7: Row 3797 of matrix A gets a second gradient signal
-        (because cat appeared in the input)
-Step 8: Both gradients are summed and applied to the same numbers
+第 1 步：模型预测错了（正确答案是 "mat"，不是 "dog"）
+第 2 步：算出损失
+第 3 步：梯度流到输出层
+第 4 步：梯度更新矩阵 A 的第 3797 行
+        （因为 cat 也是错误预测的候选之一）
+第 5 步：同一个梯度继续沿模型往回传
+第 6 步：最终到达嵌入层
+第 7 步：矩阵 A 的第 3797 行收到第二份梯度信号
+        （因为 cat 出现在输入里）
+第 8 步：两份梯度加起来，更新到同一组数上
 ```
 
-The embedding for *cat* gets updated twice per training step.
-Once for its role as an input token. Once for its role as a
-potential output token. This double signal means the embedding
-vectors learn faster and reach better representations.
+*cat* 的嵌入在每一步训练里被更新两次：一次因为它是输入 token，一次因为它是可能的输出 token。这种双重信号让嵌入向量学得更快、表示更好。
 
-## Verifying weight tying in code
+## 用代码验证权重共享
 
-You can check that two tensors share memory in PyTorch.
+在 PyTorch 里可以检查两个张量是不是共享内存。
 
 ```python
 import torch
 
-# Create an embedding and an output layer
+# 建一个嵌入层和一个输出层
 embedding = torch.nn.Embedding(1000, 768)
 output = torch.nn.Linear(768, 1000, bias=False)
 
-# Tie the weights
+# 共享权重
 embedding.weight = output.weight
 
-# Verify they share memory
+# 验证它们共享内存
 print(f"Same object: {embedding.weight is output.weight}")
 print(f"Same memory: {embedding.weight.data_ptr() == output.weight.data_ptr()}")
 
-# Modify one and see the other change
+# 改一个，看另一个变没变
 old_value = embedding.weight[42, 0].item()
 output.weight[42, 0] = 99.9
 new_value = embedding.weight[42, 0].item()
@@ -168,7 +112,7 @@ print(f"Embedding weight[42,0] changed from {old_value} to {new_value}")
 print(f"They are the same tensor. Changing one changes both.")
 ```
 
-Running this code produces:
+运行结果：
 
 ```
 Same object: True
@@ -179,29 +123,30 @@ Embedding weight[42,0] changed from 0.023 to 99.9
 They are the same tensor. Changing one changes both.
 ```
 
-## The parameter savings by model size
+> 📌 **译注：**实际运行时，直接给带梯度的参数赋值会报 `RuntimeError`（a leaf Variable that requires grad is being used in an in-place operation），需要包在 `with torch.no_grad():` 里。另外 0.023 是随机初始化的值，每次都不同。
+
+## 各种规模的模型能省多少
 
 ```
-Model              Vocab    Dim      Weight Tying Savings
-GPT-2 Small        50,257   × 768   =  38.6 million params
-GPT-2 Medium       50,257   × 1,024 =  51.5 million params
-GPT-2 Large        50,257   × 1,280 =  64.3 million params
-LLaMA 7B           32,000   × 4,096 = 131.1 million params
-LLaMA 70B          32,000   × 8,192 = 262.1 million params
-GPT-3 (full)       50,257   × 12,288 = 617.6 million params
+模型               词表     维度       权重共享省下的参数
+GPT-2 Small        50,257   × 768    =  3860 万
+GPT-2 Medium       50,257   × 1,024  =  5150 万
+GPT-2 Large        50,257   × 1,280  =  6430 万
+LLaMA 7B           32,000   × 4,096  =  1.311 亿
+LLaMA 70B          32,000   × 8,192  =  2.621 亿
+GPT-3（完整版）    50,257   × 12,288 =  6.176 亿
 ```
 
-These savings are why weight tying is nearly universal. You get
-better embeddings and better training for the cost of zero extra
-parameters. In fact you get fewer parameters and better training
-at the same time. It is one of the rare cases in machine learning
-where there is no tradeoff.
+> 📌 **译注：**LLaMA 两行是"如果共享能省多少"的假设值，LLaMA 实际并没有共享。
 
-## What you need to remember
+省这么多，所以权重共享几乎是标配。不多花一个参数，换来更好的嵌入和更好的训练；实际上参数还更少了。这是机器学习里少有的不用取舍的情况。
 
-Weight tying makes the embedding layer and the output layer share
-the same weight matrix. One line of code saves tens or hundreds
-of millions of parameters. The shared matrix gets gradient signals
-from both the input and output directions leading to better
-embeddings. Every modern language model uses this technique. It
-is free better performance.
+> 📌 **译注：**"不用取舍"说得有点满。大模型不共享，正是因为在参数充裕时，让输入和输出各自学一套表示通常效果更好；共享主要是小模型的划算选择。
+
+## 要记住的
+
+权重共享让嵌入层和输出层用同一个权重矩阵。一行代码省下几千万甚至上亿参数。共享的矩阵同时从输入和输出两个方向拿到梯度信号，嵌入学得更好。对小模型来说，这几乎是白捡的效果提升。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

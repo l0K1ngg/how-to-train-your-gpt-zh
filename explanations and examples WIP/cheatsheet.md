@@ -1,10 +1,10 @@
-# Cheatsheet: Everything You Need in One Place
+# 速查表：一页看全所有关键数字
 
-## Model sizes
+## 模型规模
 
-| Model | Layers | d_model | Heads | Head Dim | Params |
+| 模型 | 层数 | d_model | 头数 | 每头维度 | 参数量 |
 |---|---|---|---|---|---|
-| Tiny (our default) | 4 | 256 | 4 | 64 | 17.1M |
+| Tiny（我们的默认配置） | 4 | 256 | 4 | 64 | 17.1M |
 | GPT-2 Small | 12 | 768 | 12 | 64 | 124M |
 | GPT-2 Medium | 24 | 1024 | 16 | 64 | 350M |
 | GPT-2 Large | 36 | 1280 | 20 | 64 | 774M |
@@ -15,9 +15,18 @@
 | LLaMA 13B | 40 | 5120 | 40 | 128 | 13B |
 | LLaMA 70B | 80 | 8192 | 64 | 128 | 70B |
 
-## Parameter count formula
+> 📌 **译注：** 补两个国内常用的开源模型做对照（数据来自各自 Hugging Face 上的 config.json）：
+>
+> | 模型 | 层数 | d_model | 查询头数 / KV 头数 | 每头维度 | 参数量 |
+> |---|---|---|---|---|---|
+> | Qwen2.5-0.5B | 24 | 896 | 14 / 2 | 64 | 0.5B |
+> | Qwen2.5-7B | 28 | 3584 | 28 / 4 | 128 | 7B |
+>
+> 「KV 头数」比查询头数少，用的是分组查询注意力（GQA），LLaMA 2 70B 也是这样（64 个查询头、8 个 KV 头）。表里的 Tiny 是 17.1M，这是用 GPT-2 那 5 万词表算的；换成[中文版新增章节](../chinese/README.md)里 8000 词表的中文分词器，同样的结构只有约 620 万参数，省下的几乎全是词嵌入。
 
-For our model with SwiGLU and weight tying:
+## 参数量公式
+
+对于我们这个带 SwiGLU、做了权重共享的模型：
 
 ```
 Embedding:        vocab_size × d_model
@@ -28,43 +37,48 @@ Per block Norms:  2 × d_model
 LM Head:          0 (weight tied with embedding)
 ```
 
-For GPT-2 Small equivalent (768 dims, 12 layers, 50257 vocab):
+对应 GPT-2 Small 的规模（768 维、12 层、50257 词表）：
 ```
 152M total = 38.6M (embedding) + 113.3M (12 blocks) + 768 (norm)
 ```
 
-## Training hyperparameters
+> 📌 **译注：** 这里算出 152M，比 GPT-2 Small 官方的 124M 多，是因为 SwiGLU 有三个矩阵（3 × d × 4d），原版 GPT-2 的前馈层只有两个（2 × d × 4d）。每层多出 4 × 768² ≈ 2.4M，12 层就多了约 28M。
 
-| Parameter | Our Default | Range | Notes |
+## 训练超参数
+
+| 参数 | 我们的默认值 | 常见范围 | 说明 |
 |---|---|---|---|
-| Learning rate | 3e-4 | 1e-5 to 5e-4 | Lower for fine-tuning (1e-5 to 5e-5) |
-| Weight decay | 0.1 | 0.01 to 0.3 | Only on 2D+ params. Not norms/biases |
-| Betas | (0.9, 0.95) | : | LLaMA defaults. Don't change |
-| Epsilon | 1e-8 | : | Never needs tuning |
-| Warmup steps | 2000 | 500 to 5000 | ~5% of total steps |
-| Max steps | 100K | Depends on data | More data = more steps |
-| Batch size | 8 (× 4 accum) | As large as fits | Effective batch = 32 |
-| Grad clip | 1.0 | 0.5 to 2.0 | 1.0 is standard |
-| Dropout | 0.1 | 0.0 to 0.3 | Higher = more regularization |
+| 学习率 | 3e-4 | 1e-5 到 5e-4 | 微调时调低（1e-5 到 5e-5） |
+| 权重衰减 | 0.1 | 0.01 到 0.3 | 只作用在 2 维及以上的参数上，不碰归一化层和偏置 |
+| Betas | (0.9, 0.95) | : | LLaMA 的默认值，不用改 |
+| Epsilon | 1e-8 | : | 基本不需要调 |
+| 预热步数 | 2000 | 500 到 5000 | 约占总步数的 5% |
+| 最大步数 | 100K | 看数据量 | 数据越多，步数越多 |
+| 批大小 | 8（× 4 梯度累积） | 显存装得下就尽量大 | 等效批大小 = 32 |
+| 梯度裁剪 | 1.0 | 0.5 到 2.0 | 1.0 是标准做法 |
+| Dropout | 0.1 | 0.0 到 0.3 | 越高正则化越强 |
 
-## Sampling parameters
+> 📌 **译注：** LLaMA 论文里用的 epsilon 是 1e-5，不是 1e-8（详见 [AdamW 专题](adamw.md)的译注）。
 
-| Parameter | Default | Use Case |
+## 采样参数
+
+| 参数 | 默认值 | 用法 |
 |---|---|---|
-| temperature | 0.8 | General. Lower = focused (0.3-0.5), higher = creative (1.2-1.5) |
-| top_k | 50 | Eliminate nonsense tokens. 0 = disabled |
-| top_p | 0.9 | Adaptive cutoff. 1.0 = disabled |
-| max_new_tokens | 100 | Depends on task. Longer for stories, shorter for answers |
+| temperature | 0.8 | 通用值。调低更集中（0.3-0.5），调高更有创意（1.2-1.5） |
+| top_k | 50 | 去掉离谱的词。0 = 不启用 |
+| top_p | 0.9 | 自适应截断。1.0 = 不启用 |
+| max_new_tokens | 100 | 看任务。写故事就长一点，回答问题就短一点 |
 
-## Key formulas
+## 关键公式
 
-### Embedding
+### 词嵌入
 ```
 output = self.embed(token_ids)
 No scaling with RoPE (LLaMA convention)
 ```
+（用了 RoPE 就不再乘缩放系数，这是 LLaMA 的惯例。）
 
-### RoPE rotation angles
+### RoPE 旋转角
 ```
 θ_i = p / (10000^(2i / d_head))
 cos_cached = cos(θ_i)  for all p and i
@@ -72,7 +86,7 @@ sin_cached = sin(θ_i)  for all p and i
 x_rotated = x * cos + rotate_half(x) * sin
 ```
 
-### Attention
+### 注意力
 ```
 Q = input @ W_q   [batch, heads, seq, head_dim]
 K = input @ W_k   [batch, heads, seq, head_dim]
@@ -89,6 +103,7 @@ output = weights @ V                          [batch, heads, seq, head_dim]
 concat heads → [batch, seq, d_model]
 output = concat @ W_o
 ```
+（因果掩码把上三角设成 -inf；softmax 之后每行加起来等于 1。）
 
 ### RMSNorm
 ```
@@ -96,20 +111,23 @@ rms = sqrt(mean(x^2) + eps)
 output = x / rms * weight
 ```
 
-### SwiGLU FFN
+### SwiGLU 前馈层
 ```
 h = SiLU(input @ W1)     [batch, seq, 4×d_model]
 g = input @ W2           [batch, seq, 4×d_model]
 output = (h * g) @ W3     [batch, seq, d_model]
 ```
 
-### Cross entropy loss
+### 交叉熵损失
 ```
 loss = -log(P_model(true_token))
 For random model: loss ≈ ln(vocab_size) = ln(50257) ≈ 10.82
 ```
+（随机初始化的模型，loss 约等于 ln(词表大小)。）
 
-### AdamW update
+> 📌 **译注：** 这个起点随词表变。用中文版的 8000 词表分词器，起始 loss 是 ln(8000) ≈ 8.99；Qwen2.5 的约 15 万词表则是 ln(151665) ≈ 11.93。不同分词器的 loss 不能直接比大小。
+
+### AdamW 更新
 ```
 momentum = β1 × momentum + (1 - β1) × gradient
 velocity = β2 × velocity + (1 - β2) × gradient^2
@@ -121,7 +139,7 @@ weight = weight * (1 - lr * weight_decay)     (decoupled)
 weight = weight - lr * m_hat / (sqrt(v_hat) + ε)
 ```
 
-### Cosine warmup schedule
+### 余弦预热学习率
 ```
 if step < warmup:
     lr = max_lr * step / warmup
@@ -130,7 +148,7 @@ else:
     lr = min_lr + (max_lr - min_lr) * 0.5 * (1 + cos(π * progress))
 ```
 
-### Gradient clipping
+### 梯度裁剪
 ```
 total_norm = sqrt(Σ grad_i^2)
 if total_norm > max_norm:
@@ -138,35 +156,37 @@ if total_norm > max_norm:
     grad_i *= scale for all i
 ```
 
-## Memory requirements (approximate)
+## 显存需求（估算）
 
-| Model Size | bfloat16 Weights | Optimizer (AdamW) | Total (no batch) |
+| 模型规模 | bfloat16 权重 | 优化器（AdamW） | 合计（不含批数据） |
 |---|---|---|---|
-| 17M (tiny) | 34 MB | 136 MB | 170 MB |
-| 152M (GPT-2 small) | 304 MB | 1.2 GB | 1.5 GB |
-| 7B (LLaMA) | 14 GB | 56 GB | 70 GB |
-| 70B (LLaMA) | 140 GB | 560 GB | 700 GB |
+| 17M（tiny） | 34 MB | 136 MB | 170 MB |
+| 152M（GPT-2 small） | 304 MB | 1.2 GB | 1.5 GB |
+| 7B（LLaMA） | 14 GB | 56 GB | 70 GB |
+| 70B（LLaMA） | 140 GB | 560 GB | 700 GB |
 
-Optimizer states = 2 × params × 4 bytes (float32). Gradients = params × 4 bytes.
-Total training memory ≈ 2×weights + 2×optimizer + gradients + activations.
-With bfloat16 weights: ~8 bytes per parameter for full training.
+优化器状态 = 2 × 参数量 × 4 字节（float32）。梯度 = 参数量 × 4 字节。
+训练总显存 ≈ 2×权重 + 2×优化器 + 梯度 + 激活值。
+权重用 bfloat16 时：完整训练约每个参数 8 字节。
 
-## Shape conventions
+> 📌 **译注：** 原文这几处数字对不上。按它自己的算法，bf16 权重 2 字节 + 两份 float32 优化器状态 8 字节 + float32 梯度 4 字节，已经是每参数 14 字节，再加上混合精度通常保留的 float32 主权重 4 字节，常见的估法是每参数 16 字节左右（不含激活值）。所以表里的「合计」只算了权重和优化器，没算梯度，7B 模型完整训练实际要 100 GB 以上。这也是为什么普通人微调 7B 模型基本都用 LoRA 或 QLoRA。
 
-| Component | Input Shape | Output Shape |
+## 张量形状约定
+
+| 组件 | 输入形状 | 输出形状 |
 |---|---|---|
-| Tokenizer | text | [batch, seq] |
-| Embedding | [batch, seq] | [batch, seq, d_model] |
-| RoPE | [batch, heads, seq, head_dim] | Same |
-| Attention (internal Q/K/V) | [batch, heads, seq, head_dim] | Same |
-| Attention (external) | [batch, seq, d_model] | [batch, seq, d_model] |
-| RMSNorm | [batch, seq, d_model] | Same |
-| SwiGLU | [batch, seq, d_model] | Same |
-| TransformerBlock | [batch, seq, d_model] | Same |
+| 分词器 | 文本 | [batch, seq] |
+| 词嵌入 | [batch, seq] | [batch, seq, d_model] |
+| RoPE | [batch, heads, seq, head_dim] | 不变 |
+| 注意力（内部 Q/K/V） | [batch, heads, seq, head_dim] | 不变 |
+| 注意力（对外） | [batch, seq, d_model] | [batch, seq, d_model] |
+| RMSNorm | [batch, seq, d_model] | 不变 |
+| SwiGLU | [batch, seq, d_model] | 不变 |
+| TransformerBlock | [batch, seq, d_model] | 不变 |
 | LM Head | [batch, seq, d_model] | [batch, seq, vocab_size] |
-| Loss | logits + targets | scalar |
+| 损失 | logits + 目标 | 标量 |
 
-## What a good loss looks like
+## loss 到多少算好
 
 ```
 10.8: Random. Model knows nothing
@@ -179,26 +199,43 @@ With bfloat16 weights: ~8 bytes per parameter for full training.
 <1.0: Overfitting or memorization (on small datasets)
 ```
 
-## Dataset sizes
+| loss | 含义 |
+|---|---|
+| 10.8 | 随机水平，模型什么都不会 |
+| 9.0 | 开始学会词频 |
+| 7.0 | 在学基本语法 |
+| 5.0 | 开始出现通顺的短语 |
+| 3.0 | 句子像样了，但还会出错 |
+| 2.0 | 不错的模型，文本看起来合理 |
+| 1.5 | 很好，接近可用水平 |
+| <1.0 | 过拟合或者在背数据（小数据集上） |
 
-| Dataset | Documents | Tokens | Size |
+> 📌 **译注：** 这张表是按 GPT-2 分词器、英文数据给的经验值。换成中文分词器后，一个 token 平均装的字数不同，同样的 loss 对应的水平也不同，只能当大致参考。
+
+## 数据集规模
+
+| 数据集 | 文档数 | Token 数 | 大小 |
 |---|---|---|---|
 | WikiText-103 | 28,475 | 103M | 516 MB |
-| BookCorpus | ~11,000 | 985M | 5 GB |
+| BookCorpus | 约 11,000（本书） | 985M | 5 GB |
 | C4 | 364M | 156B | 305 GB |
 | The Pile | : | 825B | 825 GB |
 
-## Common error messages
+> 📌 **译注：** 中文数据可以从这些开始：[中文维基（pleisto/wikipedia-cn-20230720-filtered）](https://huggingface.co/datasets/pleisto/wikipedia-cn-20230720-filtered)，中文版新增章节用的就是它，约 25 万篇，几百 MB，适合练手；更大的有智源的 [WuDaoCorpora](https://data.baai.ac.cn/)、[SkyPile-150B](https://huggingface.co/datasets/Skywork/SkyPile-150B) 等。国内下载 Hugging Face 数据集记得先设 `HF_ENDPOINT=https://hf-mirror.com`。
 
-| Error | Meaning |
+## 常见报错
+
+| 报错 | 意思 |
 |---|---|
-| `CUDA out of memory` | Batch too big or model too big. Reduce batch size or use gradient accumulation |
-| `nan in loss` | Learning rate too high or gradients exploded. Lower LR or add gradient clipping |
-| `loss = 10.82` | Model is random. Normal at step 0. If it stays there check optimizer and loss function |
-| `size mismatch` | Shape error. Check batch/seq/head dimensions. Common bug in reshape/permute |
-| `weights_only load failed` | PyTorch 2.6+ requires `weights_only=False` for checkpoints with custom classes |
+| `CUDA out of memory` | 批太大或模型太大。调小批大小，或者用梯度累积 |
+| `nan in loss` | 学习率太高或梯度爆炸。调低学习率，或者加梯度裁剪 |
+| `loss = 10.82` | 模型还是随机的。第 0 步正常；如果一直不降，检查优化器和损失函数 |
+| `size mismatch` | 形状错了。检查 batch/seq/head 各个维度，reshape/permute 最容易出错 |
+| `weights_only load failed` | PyTorch 2.6 起，加载带自定义类的检查点要传 `weights_only=False` |
 
-## Key files in the repo
+> 📌 **译注：** 国内常见的还有两个：`pip install torch` 很慢或超时，换清华源 `-i https://pypi.tuna.tsinghua.edu.cn/simple`（CUDA 版 torch 仍需按 PyTorch 官网给的命令装）；`from_pretrained` 或 `load_dataset` 连不上 huggingface.co，设 `HF_ENDPOINT=https://hf-mirror.com`。
+
+## 仓库里的关键文件
 
 ```
 📦 how-to-train-your-gpt/
@@ -214,3 +251,15 @@ With bfloat16 weights: ~8 bytes per parameter for full training.
 │   └── ... (15 more topics)
 └── README.md
 ```
+
+- `main.py`：单文件训练，直接运行它。
+- `chapters/`：12 章教材。
+- `notebooks/`：8 章配套 notebook、注意力可视化和 Colab 版。
+- `fine-tuning/`：7 篇微调讲解和 LoRA notebook。
+- `explanations and examples WIP/`：专题讲解。attention.md 最受欢迎，有完整算例；the_complete_story.md 把所有内容串起来；a_tokens_journey.md 跟着一句话走完全程。
+
+> 📌 **译注：** 这个目录树是原作者早先写的，专题现在有 28 篇。中文改编版另外新增了 `chinese/`（用中文语料训练分词器和模型）和 `notebooks/modelscope_train_zh.ipynb`（国内免费 GPU 一键运行），见仓库首页。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

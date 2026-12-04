@@ -1,191 +1,153 @@
-# KV Cache: Making Text Generation Fast
+# KV Cache：让文本生成变快
 
-## What is it
+## 是什么
 
-The KV cache stores the Key and Value vectors from all previous
-tokens during text generation. When the model generates the next
-token it reuses these stored vectors instead of recomputing them
-from scratch. This makes generation hundreds of times faster.
+KV cache 在生成文本时把之前所有 token 的 Key 和 Value 向量存起来。模型生成下一个 token 时，直接复用这些存好的向量，不用从头再算。这能让生成快上几百倍。
 
-Think of it like writing a long email. Without a KV cache you
-would reread the entire email from the start every time you typed
-a new word. With a KV cache you remember everything you already
-wrote and only think about the new word. The difference in
-effort is enormous.
+可以想成写一封长邮件。没有 KV cache，你每打一个新字，都要从头把整封邮件重读一遍；有了 KV cache，你记得前面写过的所有内容，只需要想新的这个字。费的力气天差地别。
 
-## Where is it used
+## 用在哪里
 
-The KV cache lives inside the attention layer. Every attention
-head in every transformer block has its own cache. For a twelve
-block model with twelve heads there are one hundred and forty
-four separate caches. Each stores the Keys and Values for every
-token generated so far.
+KV cache 在注意力层里面。每个 Transformer 块的每个注意力头都有自己的缓存。一个 12 块、每块 12 个头的模型，一共有 144 份缓存，每份都存着目前为止生成的每个 token 的 Key 和 Value。
 
 ```
-Text generation without cache:
-  For each new token:
-    Run the ENTIRE sequence through all layers
-    This recomputes K and V for every past token
-    Time grows quadratically with sequence length
+不用缓存生成文本：
+  每生成一个新 token：
+    把整个序列重新过一遍所有层
+    给过去的每个 token 重新算一遍 K 和 V
+    耗时随序列长度平方增长
 
-Text generation with cache:
-  For each new token:
-    Only compute K and V for the new token
-    Append to cache
-    Reuse cached K and V for all past tokens
-    Time grows linearly with sequence length
+用缓存生成文本：
+  每生成一个新 token：
+    只算新 token 的 K 和 V
+    追加到缓存里
+    过去 token 的 K 和 V 直接从缓存拿
+    耗时随序列长度线性增长
 ```
 
-## Why we need it
+## 为什么需要它
 
-The attention formula is Q times K transpose. The Q matrix has
-one row per token. The K matrix has one row per token. If we have
-five hundred tokens we multiply a five hundred by sixty four
-matrix by a sixty four by five hundred matrix. That is already
-some work.
+注意力公式是 Q 乘以 K 的转置。Q 矩阵每个 token 一行，K 矩阵也是每个 token 一行。如果有 500 个 token，就要把一个 500 × 64 的矩阵乘以一个 64 × 500 的矩阵，这已经是不少计算了。
 
-Without a cache we would do this multiplication from scratch for
-every new token. When the sequence is one token long we do one
-comparison. When it is two tokens long we do two comparisons for
-token zero and two for token one. When it is five hundred tokens
-long we do five hundred comparisons for each of the five hundred
-tokens. The total work grows with the square of the sequence
-length. This is painfully slow.
+没有缓存的话，每生成一个新 token 都要从头做一遍这个乘法。序列长 1 时做 1 次比较；长 2 时，token 0 和 token 1 各做 2 次；长 500 时，500 个 token 每个都要做 500 次。总工作量随序列长度的平方增长，慢得要命。
 
-With a cache we only compute the comparisons involving the new
-token. Token five hundred compares itself against all five hundred
-previous tokens. That is five hundred new comparisons. Not five
-hundred squared. The cached Keys save us from recomputing the old
-comparisons that have not changed.
+有了缓存，只需要算和新 token 有关的那些比较。第 500 个 token 和之前所有 500 个 token 各比一次，就是 500 次新比较，而不是 500 的平方。缓存的 Key 让我们不用重算那些没变过的旧比较。
 
-### The speed numbers
+### 速度对比
 
 ```
-Sequence length 100:
-  Without cache: 100² = 10,000 comparisons per generation step
-  With cache:    100 comparisons per generation step
-  Speedup: 100×
+序列长度 100：
+  不用缓存：每步生成 100² = 10,000 次比较
+  用缓存：  每步生成 100 次比较
+  提速：100 倍
 
-Sequence length 1000:
-  Without cache: 1,000² = 1,000,000 comparisons
-  With cache:    1,000 comparisons
-  Speedup: 1,000×
+序列长度 1000：
+  不用缓存：1,000² = 1,000,000 次比较
+  用缓存：  1,000 次比较
+  提速：1,000 倍
 ```
 
-For a long conversation with thousands of tokens the KV cache
-makes the difference between waiting seconds and waiting minutes
-for each new word.
+对一段几千 token 的长对话，KV cache 决定了每个新字是等几秒还是等几分钟。
 
-## When was it invented
+> 📌 **译注：**这里只数了注意力打分的次数，是粗略估算。生成时大头的计算其实在各层的线性层和前馈层上，不用缓存时它们也要对所有旧 token 重算一遍，用了缓存只算新 token。整体提速确实很大，但没有表里"序列多长就快多少倍"这么整齐。第 9 章也有同样的说明。
 
-The KV cache was described in the original transformer paper in
-2017. It was not an optimization added later. It was part of the
-design from the beginning. The authors knew that autoregressive
-generation would be painfully slow without it. Every transformer
-implementation since 2017 uses some form of KV cache.
+## 什么时候发明的
 
-## How it works step by step
+KV cache 在 2017 年的原始 Transformer 论文里就有描述。它不是后来加上的优化，而是从一开始就在设计里。作者知道没有它，自回归生成会慢得没法用。2017 年以来，每个 Transformer 实现都用了某种形式的 KV cache。
 
-### Step 1: the first token
+> 📌 **译注：**原始论文里并没有专门讲 KV cache，它更多是工程实现上的通行做法（Google 的 tensor2tensor 代码里就有）。"KV cache"这个叫法是在 GPT 类大模型普及后才流行起来的。
 
-We have a prompt that is five tokens long. The model processes
-all five tokens in parallel during a prefill step.
+## 一步步看它怎么工作
+
+### 第 1 步：处理提示词
+
+我们的提示词有 5 个 token。模型在一个"预填充"（prefill）步骤里并行处理这 5 个 token。
 
 ```
-Prefill:
+预填充：
   Tokens: [The, cat, sat, on, the]
-  K cache for head 0: store K for all 5 tokens  (5 × 64 matrix)
-  V cache for head 0: store V for all 5 tokens  (5 × 64 matrix)
-  ... repeat for all 12 heads ...
+  第 0 个头的 K 缓存：存下 5 个 token 的 K  （5 × 64 矩阵）
+  第 0 个头的 V 缓存：存下 5 个 token 的 V  （5 × 64 矩阵）
+  ……对全部 12 个头重复……
 ```
 
-This initial step is expensive but it only happens once.
+这一步开销大，但只做一次。
 
-### Step 2: generating the next token
+### 第 2 步：生成下一个 token
 
-The model predicts that the next token is *mat*. We append *mat*
-to the sequence. Now we have six tokens.
-
-```
-Generation step 1:
-  New token: [mat]
-  Compute K for "mat" only: (1 × 64 matrix)
-  Compute V for "mat" only: (1 × 64 matrix)
-  Full K cache: 5 old rows + 1 new row = 6 × 64 matrix
-  Full V cache: 5 old rows + 1 new row = 6 × 64 matrix
-  Compute Q for "mat" only: (1 × 64 matrix)
-  Attention scores: Q_mat × K_full^T = 1 × 6 comparisons
-  Only the new token's Q was computed. Old Q values are not needed.
-```
-
-We computed only one new Key one new Value and one new Query. The
-attention scores for *mat* are computed against all six tokens
-because *mat* needs to attend to everything that came before. But
-the attention scores for *The* and *cat* and *sat* are not
-recomputed. They do not change. Why would they. Their context has
-not changed. Only the new token has new context to process.
-
-### Step 3: memory growth
-
-For each new token we add one row to every K cache and every V
-cache. The cache grows linearly with the sequence length.
+模型预测下一个 token 是 *mat*，我们把 *mat* 接到序列后面，现在有 6 个 token。
 
 ```
-Memory for a GPT-2 Small model generating 1000 tokens:
+生成第 1 步：
+  新 token：[mat]
+  只算 "mat" 的 K：（1 × 64 矩阵）
+  只算 "mat" 的 V：（1 × 64 矩阵）
+  完整 K 缓存：5 行旧的 + 1 行新的 = 6 × 64 矩阵
+  完整 V 缓存：5 行旧的 + 1 行新的 = 6 × 64 矩阵
+  只算 "mat" 的 Q：（1 × 64 矩阵）
+  注意力分数：Q_mat × K_full^T = 1 × 6 次比较
+  只算了新 token 的 Q，旧的 Q 用不上。
+```
 
-K cache: 12 layers × 12 heads × 1000 tokens × 64 dims × 2 bytes (bfloat16)
-       = 18,432,000 bytes
+我们只算了一个新的 Key、一个新的 Value 和一个新的 Query。*mat* 的注意力分数要和全部 6 个 token 算，因为 *mat* 需要关注前面所有内容。但 *The*、*cat*、*sat* 的注意力分数不用重算，它们不会变。为什么会变呢？它们的上下文没变，只有新 token 带来了需要处理的新上下文。
+
+### 第 3 步：内存增长
+
+每多一个新 token，每份 K 缓存和 V 缓存就多一行，缓存随序列长度线性增长。
+
+```
+GPT-2 Small 生成 1000 个 token 的内存：
+
+K 缓存：12 层 × 12 头 × 1000 token × 64 维 × 2 字节（bfloat16）
+       = 18,432,000 字节
        = 17.6 MB
 
-V cache: same as K cache = 17.6 MB
+V 缓存：和 K 缓存一样 = 17.6 MB
 
-Total KV cache: 35.2 MB
+KV 缓存合计：35.2 MB
 ```
 
-Thirty five megabytes is nothing for a modern GPU. But remember
-this is GPT-2 Small with only twelve layers and 768 dimensions.
+35 MB 对现代 GPU 来说不算什么。但别忘了这只是 12 层、768 维的 GPT-2 Small。
 
 ```
-Memory for a GPT-3 Large model generating 1000 tokens:
+GPT-3 大模型生成 1000 个 token 的内存：
 
-K cache: 96 layers × 96 heads × 1000 tokens × 128 dims × 2 bytes
-       = 2,359,296,000 bytes
+K 缓存：96 层 × 96 头 × 1000 token × 128 维 × 2 字节
+       = 2,359,296,000 字节
        = 2.2 GB
 
-V cache: same as K cache = 2.2 GB
+V 缓存：和 K 缓存一样 = 2.2 GB
 
-Total KV cache: 4.4 GB
+KV 缓存合计：4.4 GB
 ```
 
-Now the cache is a significant portion of GPU memory. For long
-conversations spanning thousands of tokens the KV cache can
-become the dominant memory consumer. This is one reason why
-running large models at long context lengths requires enormous
-amounts of VRAM.
+> 📌 **译注：**96 层、96 头、每头 128 维是 1750 亿参数的那个最大号 GPT-3 的配置。原文写的 "GPT-3 Large" 在 GPT-3 论文里其实指的是 7.6 亿参数的小版本，这里按配置改称"GPT-3 大模型"。
 
-## A simplified code sketch
+这时缓存已经占了相当一部分显存。几千 token 的长对话里，KV cache 可能成为最占内存的部分。这也是大模型跑长上下文要那么多显存的原因之一。
 
-This is not production code but it shows the idea.
+## 简化的代码示意
+
+这不是生产代码，只是演示思路。
 
 ```python
 class AttentionWithCache:
     def __init__(self):
-        self.k_cache = None  # Will hold accumulated K values
-        self.v_cache = None  # Will hold accumulated V values
+        self.k_cache = None  # 存累计下来的 K
+        self.v_cache = None  # 存累计下来的 V
 
     def forward(self, x, use_cache=False):
         q, k, v = self.qkv_proj(x)
 
         if use_cache and self.k_cache is not None:
-            # Append new K and V to cache
+            # 把新的 K 和 V 接到缓存后面
             k = torch.cat([self.k_cache, k], dim=2)
             v = torch.cat([self.v_cache, v], dim=2)
 
-        # Update cache for next step
+        # 更新缓存，留给下一步用
         self.k_cache = k
         self.v_cache = v
 
-        # Normal attention computation
+        # 正常的注意力计算
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
         weights = F.softmax(scores, dim=-1)
         return weights @ v
@@ -195,39 +157,26 @@ class AttentionWithCache:
         self.v_cache = None
 ```
 
-The key idea is on lines eleven and twelve. Instead of throwing
-away the old K and V we append the new ones. The cache grows over
-time. At the start of a new conversation we reset the cache to
-empty.
+关键在两行 `torch.cat`：不扔掉旧的 K 和 V，而是把新的接上去，缓存随时间增长。开始一段新对话时，把缓存清空。
 
-## The tradeoff
+> 📌 **译注：**这段示意省略了因果掩码。生成阶段每次只输入 1 个新 token，它本来就该看到全部旧 token，不加掩码没问题；但预填充阶段一次输入多个 token，仍然要加因果掩码。另外用了 RoPE 的模型，要先给新 token 的 K 转好位置再存进缓存。
 
-KV cache trades memory for speed. We accept that generation will
-use more GPU memory in exchange for making each step much faster.
-For most real world applications this is a good trade. Memory is
-relatively cheap compared to the user's patience waiting for
-each word to appear.
+## 取舍
 
-However for very long sequences the memory cost becomes
-prohibitive. Researchers have developed techniques like grouped
-query attention and multi query attention that reduce the number
-of K and V heads. Fewer heads means a smaller cache. These
-techniques are standard in modern models like LLaMA 2 and Mistral.
+KV cache 是拿内存换速度：生成时多占一些显存，换来每一步快得多。大多数实际应用里这笔买卖很划算，内存比用户等字一个个蹦出来的耐心便宜多了。
 
-## What you need to remember
+但序列很长时，内存开销会大到吃不消。研究者为此发明了分组查询注意力（GQA）和多查询注意力（MQA），减少 K 和 V 的头数，头少了缓存就小。LLaMA 2、Mistral 这些现代模型都用了这类技术。
 
-The KV cache stores previously computed Keys and Values so they
-do not need to be recomputed for each new token. This changes the
-complexity of text generation from quadratic to linear in the
-sequence length. For a thousand token sequence this is a thousand
-times speedup.
+> 📌 **译注：**国内模型在这方面走得更远，比如 DeepSeek-V2/V3 用的 MLA（多头潜在注意力）把 K、V 压缩成一个低维向量再缓存，KV cache 能比普通多头注意力小一个数量级以上。
 
-The cost is memory. The cache grows with the sequence length and
-the model size. For small models the memory cost is negligible.
-For large models at long context lengths the cache can consume
-tens of gigabytes.
+## 要记住的
 
-Without a KV cache text generation would be slow enough that
-chatbots would be unusable. Every response would take minutes
-instead of seconds. The cache is a necessary optimization for
-any real world deployment.
+KV cache 把算过的 Key 和 Value 存起来，生成每个新 token 时不用重算。注意力打分的工作量因此从随序列长度平方增长，变成线性增长。
+
+代价是内存。缓存随序列长度和模型大小增长。小模型的内存开销可以忽略；大模型跑长上下文时，缓存能吃掉几十 GB。
+
+没有 KV cache，文本生成会慢到聊天机器人没法用，每个回答都要等几分钟而不是几秒。任何实际部署都离不开它。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

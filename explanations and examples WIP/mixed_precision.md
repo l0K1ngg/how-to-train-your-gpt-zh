@@ -1,82 +1,49 @@
-# Mixed Precision Training: Speed Without Sacrifice
+# 混合精度训练：提速但不掉点
 
-## What is it
+## 它是什么
 
-Mixed precision training uses two different number formats during
-training. Most operations use bfloat16 a compact format that
-takes less memory and runs faster. A few critical operations use
-float32 the standard format that is more precise. The mix gives
-you the speed of the compact format with the accuracy of the
-standard one.
+混合精度训练在训练时同时用两种数字格式。大部分运算用 bfloat16，这种格式更紧凑，占内存少、算得快；少数关键运算用 float32，也就是更精确的标准格式。两者混用，就同时拿到了紧凑格式的速度和标准格式的精度。
 
-Think of it like carrying groceries. You can carry items in your
-hands with full control over each one. That is float32. Or you
-can put everything in a bag and carry the bag. That is bfloat16.
-You lose some control over individual items but you can carry
-twice as many in a single trip.
+可以想成拎菜。一件件拿在手里，每件都能照顾到，这是 float32；全装进一个袋子拎着，这是 bfloat16。单件东西没那么好照顾了，但一趟能拎两倍。
 
-Mixed precision means using the bag for the heavy lifting but
-taking items out to handle them carefully when precision matters.
+混合精度就是：重活用袋子拎，碰到要小心的东西再拿出来单独拿。
 
-## Where is it used
+## 用在哪里
 
-Mixed precision wraps the forward pass of the model. Every matrix
-multiplication inside the attention and feed forward layers runs
-in bfloat16. The loss is computed in float32. The weight updates
-are stored in float32.
+混合精度包在模型的前向传播外面。注意力层和前馈层里的每次矩阵乘法都用 bfloat16 算，loss 用 float32 算，权重更新保存在 float32 里。
 
 ```python
 with torch.amp.autocast('cuda', enabled=True):
-    # Everything here runs in bfloat16
+    # 这里面的运算都用 bfloat16
     logits, loss = model(input_ids, target_ids)
 
-# The loss is float32 for accurate backward pass
+# loss 是 float32，保证反向传播准确
 loss.backward()
 ```
 
-Without mixed precision training a large language model would
-take twice as long and use twice as much GPU memory. With it you
-can train bigger models on the same hardware.
+> 📌 **译注：** 这里有个容易踩的坑：`torch.amp.autocast('cuda')` 不写 `dtype` 时，默认用的是 **float16**，不是 bfloat16。要用 bfloat16 必须显式写 `torch.amp.autocast('cuda', dtype=torch.bfloat16)`。本仓库 `main.py` 的训练循环里就没写 dtype，所以在 NVIDIA 显卡上实际跑的是 float16，这也正是它需要配一个 `GradScaler` 的原因（见下文）。
 
-## Why we need it
+不用混合精度，训练一个大语言模型要多花一倍时间、多占一倍显存。用了它，同样的硬件能训更大的模型。
 
-The bottleneck in neural network training is matrix
-multiplication. The attention layer does Q times K transpose. The
-feed forward layer does input times weight matrix. These
-operations dominate the training time. If we can make them twice
-as fast we cut training time in half.
+## 为什么需要它
 
-Smaller number formats make matrix multiplication faster because
-each number takes less memory. With float32 each number is four
-bytes. With bfloat16 each number is two bytes. You can fit twice
-as many numbers in the same memory. The GPU can process them in
-wider batches. The result is roughly twice the speed.
+神经网络训练的瓶颈是矩阵乘法。注意力层要算 Q 乘 K 的转置，前馈层要算输入乘权重矩阵，这些运算占了训练时间的大头。能让它们快一倍，训练时间就砍掉一半。
 
-But why not use float16 everywhere and get even more speed? The
-problem is range. Float16 can only represent numbers up to about
-sixty five thousand. During training intermediate values can
-exceed this limit. The number overflows and becomes infinity. The
-model produces garbage. This is why early attempts at half
-precision training failed.
+数字格式越小，矩阵乘法越快，因为每个数占的内存更少。float32 每个数 4 字节，bfloat16 每个数 2 字节，同样的内存能装两倍的数，GPU 一次能处理更宽的一批，结果大约快一倍。
 
-Bfloat16 fixes this by keeping the same range as float32. The
-maximum possible value is about three point four times ten to
-the thirty eighth power for both formats. Bfloat16 cannot
-overflow. It just has less precision within that range. For
-neural network training this tradeoff is perfect. We need the
-range for intermediate values but we do not need seven decimal
-digits of precision for every activation.
+那为什么不全用 float16，速度还能更快？问题出在范围上。float16 最大只能表示到六万五千左右，训练中的中间值可能超过这个上限，一旦溢出就变成无穷大，模型输出全是垃圾。早期的半精度训练失败，就是因为这个。
 
-## When was it invented
+bfloat16 的解法是保持和 float32 一样的范围，两者能表示的最大值都约为 3.4 × 10³⁸。bfloat16 不会溢出，只是在这个范围内精度低一些。对神经网络训练来说，这个取舍正合适：中间值需要大范围，但每个激活值用不着七位有效数字。
 
-Bfloat16 was created by Google in 2017 specifically for their
-TPU hardware. It was designed from scratch for neural network
-training. NVIDIA adopted it in their A100 GPUs in 2020. Now
-every major GPU supports bfloat16 natively. Mixed precision
-training using bfloat16 is the default for all production
-language model training.
+> 📌 **译注：** 「不会溢出」说得太绝对了。bfloat16 的上限和 float32 一样，超过 3.4 × 10³⁸ 照样变 inf，只是训练中几乎碰不到这么大的数，实际上可以当作不会溢出。
 
-## The three number formats compared
+## 什么时候发明的
+
+bfloat16 是 Google 在 2017 年左右为自家 TPU 设计的（b 就是 Google Brain 的 Brain），从一开始就是为神经网络训练量身定做的。NVIDIA 在 2020 年的 A100 上开始支持它。现在主流 GPU 都原生支持 bfloat16，用 bfloat16 做混合精度训练已经是线上语言模型训练的默认做法。
+
+> 📌 **译注：** 「主流 GPU 都支持」要打个折扣。只有计算能力 8.0 及以上（Ampere 架构起，比如 A100、A10、RTX 30/40 系列）才原生支持 bfloat16。很多人在用的 RTX 20 系列、V100，以及 Colab 和 Kaggle 免费的 T4 都不支持，这些卡上只能用 float16 + GradScaler。本仓库[国内免费 GPU 一键运行](../notebooks/modelscope_train_zh.ipynb)用的魔搭免费实例，分配到的卡型以页面显示为准，可以用下面的代码自己查。
+
+## 三种数字格式对比
 
 ```
 Float32:    32 bits total
@@ -101,50 +68,40 @@ Float16:    16 bits total
             Precision: 3 decimal digits
 ```
 
-Notice that bfloat16 and float32 have the same range. The only
-difference is precision. Bfloat16 has seven bits for the mantissa
-while float32 has twenty three. This means bfloat16 can represent
-numbers with about two decimal digits of accuracy. Float32 can
-represent seven. For neural network training two digits is enough.
-The gradients and activations do not need extreme precision. They
-just need consistent ballpark numbers.
+| 格式 | 总位数 | 符号位 | 指数位（管范围） | 尾数位（管精度） | 范围 | 精度 |
+|---|---|---|---|---|---|---|
+| float32 | 32 | 1 | 8 | 23 | ±3.4 × 10³⁸ | 约 7 位有效数字 |
+| bfloat16 | 16 | 1 | 8 | 7 | ±3.4 × 10³⁸（和 float32 一样） | 约 2 位 |
+| float16 | 16 | 1 | 5 | 10 | ±65504（会溢出） | 约 3 位 |
 
-Float16 has better precision than bfloat16 but terrible range. In
-practice float16 overflows during long training runs. Bfloat16
-does not. This is why bfloat16 won.
+注意 bfloat16 和 float32 范围一样，区别只在精度：bfloat16 尾数 7 位，float32 有 23 位。所以 bfloat16 大约只有两位有效数字，float32 有七位。对神经网络训练来说两位够用，梯度和激活值不需要极高的精度，量级对就行。
 
-## How it works in practice
+float16 精度比 bfloat16 高，但范围很差，长时间训练时容易溢出，bfloat16 不会。这就是 bfloat16 胜出的原因。
 
-The training loop has three parts and each uses a different
-precision strategy.
+> 📌 **译注：** 一个直观的例子：在 bfloat16 里，`1 + 0.001` 的结果还是 `1`，因为 7 位尾数分辨不出这么小的差别。这就是为什么权重本身要存在 float32 里（见第 3 部分），否则学习率乘出来的小更新会被直接「吞掉」。可以自己试：`(torch.tensor(1.0, dtype=torch.bfloat16) + 0.001).item()`。
 
-### Part 1: the forward pass
+## 实际怎么运作
 
-Most operations run in bfloat16 inside an autocast context.
+训练循环分三部分，每部分用不同的精度策略。
+
+### 第 1 部分：前向传播
+
+大部分运算在 autocast 上下文里用 bfloat16 跑。
 
 ```python
 with torch.amp.autocast('cuda', enabled=True):
     logits, loss = model(input_ids, target_ids)
 ```
 
-The autocast context manager automatically converts operations to
-bfloat16 wherever it is safe. Matrix multiplications and
-convolutions are converted. Normalization operations like RMSNorm
-stay in float32 because they need more precision. The developer
-does not need to manually specify which operations to convert.
-Autocast handles it.
+autocast 上下文管理器会在安全的地方自动把运算转成 bfloat16。矩阵乘法和卷积会被转换；RMSNorm 这类归一化运算因为需要更高精度，会留在 float32。开发者不用手动指定哪些运算要转换，autocast 会处理。
 
-### Part 2: the backward pass
+> 📌 **译注：** 再提醒一次，这段代码按原样写，跑的是 float16。另外 autocast 的自动规则是按 PyTorch 内置算子定的：`layer_norm`、`softmax`、`cross_entropy` 这类会自动升到 float32，但本仓库手写的 RMSNorm（`x.pow(2).mean(...)` 这种写法）是由一个个基础算子拼起来的，不一定会被识别成「归一化」。稳妥的写法是在 RMSNorm 里先 `x.float()` 算完再转回原类型，LLaMA 的官方实现就是这么做的。
 
-The loss is in float32 for accuracy. The backward pass computes
-gradients. Some gradients are in float32 and some in bfloat16.
-A gradient scaler watches for underflow.
+### 第 2 部分：反向传播
 
-The gradient scaler multiplies the loss by a large number before
-the backward pass. This pushes small gradients into the
-representable range of bfloat16. After the backward pass the
-scaler divides the gradients back down before the weight update.
-This prevents tiny gradients from becoming zero in bfloat16.
+loss 是 float32，保证准确。反向传播算梯度，有的梯度是 float32，有的是 bfloat16。一个梯度缩放器（gradient scaler）负责防止下溢。
+
+梯度缩放器在反向传播前把 loss 乘一个很大的数，把很小的梯度推进 bfloat16 能表示的范围；反向传播结束后，再在更新权重前把梯度除回去。这样极小的梯度就不会在 bfloat16 里变成 0。
 
 ```python
 scaler = torch.amp.GradScaler('cuda', enabled=True)
@@ -153,26 +110,23 @@ scaler.step(optimizer)
 scaler.update()
 ```
 
-### Part 3: the weight update
+> 📌 **译注：** 这一段把 float16 和 bfloat16 搞混了。梯度缩放是为 **float16** 准备的：float16 的指数只有 5 位，小于约 6 × 10⁻⁸ 的梯度会直接变成 0（下溢）。bfloat16 的指数位和 float32 一样多，下溢范围也一样，**用 bfloat16 时不需要 GradScaler**，PyTorch 官方文档也是这么建议的。本仓库 `main.py` 配了 GradScaler 是对的，因为它实际跑的是 float16（见上面的译注）。
 
-The master weights are always stored in float32. After the
-backward pass the gradients are applied to the float32 weights.
-This ensures that even if the forward pass computes in bfloat16
-the weights themselves never lose precision over many updates.
-This is called mixed precision because the forward pass is half
-precision and the weight storage is full precision.
+### 第 3 部分：更新权重
+
+主权重（master weights）始终存成 float32。反向传播之后，梯度作用到 float32 的权重上。这样即使前向用 bfloat16 计算，权重本身在多次更新里也不会丢精度。之所以叫「混合」精度，就是因为前向用半精度、权重存储用全精度。
 
 ```python
-# Master weights are float32 always
-optimizer.step()  # Applies float32 gradients to float32 weights
+# 主权重始终是 float32
+optimizer.step()  # 把 float32 梯度作用到 float32 权重上
 ```
 
-## A tiny code example
+## 一个小代码示例
 
 ```python
 import torch
 
-# Check if your GPU supports bfloat16
+# 检查你的 GPU 是否支持 bfloat16
 if torch.cuda.is_available():
     capability = torch.cuda.get_device_capability()
     print(f"GPU compute capability: {capability}")
@@ -182,7 +136,7 @@ else:
     print("No GPU available. Mixed precision requires CUDA.")
     print("CPU training runs in float32 only.")
 
-# Simple speed comparison
+# 简单的速度对比
 if torch.cuda.is_available():
     size = 4096
     a = torch.randn(size, size, device='cuda')
@@ -212,28 +166,24 @@ if torch.cuda.is_available():
     print(f"Speedup:       {t32/t16:.1f}x")
 ```
 
-## When not to use mixed precision
+> 📌 **译注：** 这段计时有两个问题，结果可能很离谱：一是第一次矩阵乘法要初始化 cuBLAS，float32 那次会被算进启动开销；二是 bfloat16 那次的计时里包含了把 a、b 转成 bfloat16 的时间。想测准一点，先各跑几次热身，再把 `a.bfloat16()`、`b.bfloat16()` 提前转好，循环跑 10 次取平均。另外 A100 等 Ampere 卡上 PyTorch 可能对 float32 矩阵乘法启用 TF32，float32 本身也会被加速，差距会比「两倍」小或大，以实测为准。
 
-Some operations degrade with reduced precision. Normalization
-layers like RMSNorm should stay in float32. The softmax in
-attention should run in float32 for stability. The loss
-computation must be in float32 for accurate gradients. Autocast
-handles most of these automatically.
+## 什么时候不该用
 
-If you train on CPU mixed precision provides no benefit. CPU does
-not have native bfloat16 support. The conversions would add
-overhead without speedup. Our code checks for CUDA availability
-and only enables mixed precision on GPU.
+有些运算降低精度后会变差。RMSNorm 这类归一化层应该留在 float32；注意力里的 softmax 为了数值稳定应该用 float32；loss 必须用 float32 算，梯度才准。这些大部分 autocast 会自动处理。
 
-## What you need to remember
+在 CPU 上训练，混合精度没有好处。CPU 没有原生的 bfloat16 支持，来回转换只会增加开销、不会提速。我们的代码会检查 CUDA 是否可用，只在 GPU 上开启混合精度。
 
-Mixed precision training runs most operations in bfloat16 for
-speed while keeping critical values in float32 for accuracy. The
-bfloat16 format has the same range as float32 so it never
-overflows. It has less precision but neural networks do not need
-seven decimal digits for every number.
+> 📌 **译注：** 这里有两点要补充。一是较新的 Intel 至强（支持 AVX512-BF16 或 AMX）其实有原生 bfloat16，PyTorch 也提供 `torch.amp.autocast('cpu', dtype=torch.bfloat16)`，但普通家用 CPU 基本用不上，结论对大多数人成立。二是 `main.py` 的判断条件是 `device.type != 'cpu'`，所以在 Mac 的 MPS 上也会打开 autocast，不只是 CUDA。
 
-The result is roughly twice the speed and half the memory usage
-with no measurable loss in model quality. Every production
-language model is trained with mixed precision. It is not an
-optional optimization. It is the standard way to train.
+## 需要记住的
+
+混合精度训练让大部分运算用 bfloat16 提速，关键数值留在 float32 保证精度。bfloat16 的范围和 float32 一样，实际训练中不会溢出；它精度较低，但神经网络不需要每个数都有七位有效数字。
+
+结果是速度大约翻倍、显存大约减半，模型质量看不出损失。线上的语言模型都是用混合精度训的，它不是可选的优化，而是标准训练方式。
+
+> 📌 **译注：** 显存「减半」主要指激活值。按[速查表](cheatsheet.md)译注里的算法，混合精度下权重、梯度、优化器状态加起来每个参数仍要 16 字节左右，省下来的主要是前向过程中存下的中间激活值。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

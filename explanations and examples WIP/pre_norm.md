@@ -1,146 +1,105 @@
-# Pre-Norm vs Post-Norm: Where to Normalize
+# Pre-Norm 和 Post-Norm：归一化放在哪
 
-## What is it
+## 是什么
 
-Pre-norm and post-norm are two ways to place normalization inside
-a transformer block. Pre-norm normalizes before each sublayer.
-Post-norm normalizes after each sublayer. The difference is one
-line of code but the impact on training is enormous.
+Pre-norm 和 post-norm 是在 Transformer 块里放归一化的两种方式。Pre-norm 在每个子层之前做归一化，post-norm 在每个子层之后做。代码上只差一行，对训练的影响却非常大。
 
-Pre-norm (modern):
+Pre-norm（现在的做法）：
 ```
 x = x + Attention(Norm(x))
 x = x + FFN(Norm(x))
 ```
 
-Post-norm (original):
+Post-norm（最初的做法）：
 ```
 x = Norm(x + Attention(x))
 x = Norm(x + FFN(x))
 ```
 
-Think of it like editing a document. Pre-norm cleans the messy
-draft before you make changes. You start with a clear base. Post-
-norm makes changes to a messy draft and then cleans the result.
-The edits might be based on noise.
+可以想成改文章。Pre-norm 是先把乱糟糟的草稿整理干净再改，起点是清楚的。Post-norm 是直接在乱草稿上改，改完再整理，改的时候可能是照着噪声在改。
 
-## Where is it used
+## 用在哪里
 
-The choice between pre-norm and post-norm affects every
-transformer block in the model. For a twelve block model the
-choice is made twenty four times per forward pass.
+选 pre-norm 还是 post-norm，影响模型里的每一个 Transformer 块。一个 12 块的模型，每次前向传播要做 24 次这个选择。
 
-## Why pre-norm won
+## 为什么 pre-norm 赢了
 
-The original transformer paper used post-normalization. The
-authors normalized the output of each sublayer. This worked for
-models with six layers. When researchers tried to scale to more
-layers training became unstable. The model would not converge
-past about twelve layers.
+最初的 Transformer 论文用的是 post-norm，作者对每个子层的输出做归一化。这在 6 层的模型上没问题。研究者想把层数加上去时，训练变得不稳定，超过大约 12 层模型就不收敛了。
 
-The problem was the residual connection. In post-norm the
-residual path goes through normalization. This means the gradient
-flowing back through the residual connection is also normalized.
-Normalization squashes the gradient magnitude. After many layers
-the gradient becomes too small to train the early layers.
+问题出在残差连接上。在 post-norm 里，残差这条路要经过归一化，所以沿残差连接反向流回去的梯度也被归一化了。归一化会压缩梯度的大小，层数一多，梯度就小到训不动前面的层。
 
-In pre-norm the residual path skips the normalization entirely.
-The gradient flowing back through the residual connection is
-never normalized. It arrives at the early layers with full
-strength. This is why pre-norm enables training models with
-ninety six layers or more.
+在 pre-norm 里，残差这条路完全绕开了归一化，沿残差连接流回去的梯度从不经过归一化，到达前面几层时还是满强度。这就是 pre-norm 能训练 96 层甚至更深模型的原因。
 
 ```
-Post-norm gradient path:
-  loss → Norm → Sublayer → Norm → Sublayer → ... → input
-  Each Norm compresses the gradient.
-  After N layers the gradient is 0.5^N smaller.
+Post-norm 的梯度路径：
+  loss → Norm → 子层 → Norm → 子层 → ... → 输入
+  每个 Norm 都会压缩梯度。
+  经过 N 层，梯度缩小到 0.5^N。
 
-Pre-norm gradient path:
-  loss → + → ... → + → input (through residual connections)
-  No normalization on the residual path.
-  Gradient arrives at full strength regardless of depth.
+Pre-norm 的梯度路径：
+  loss → + → ... → + → 输入（经由残差连接）
+  残差路径上没有归一化。
+  不管多深，梯度都以满强度到达。
 ```
 
-## When was it discovered
+> 📌 **译注：**"每层缩小一半"只是一个形象的说法，不是严格推导出来的数字。实际衰减多少取决于具体的网络和初始化。
 
-Pre-norm was proposed in 2019 by researchers at Google studying
-why deep transformers were hard to train. They found that
-swapping the normalization position made training stable at any
-depth. GPT-3 adopted pre-norm in 2020. Every model since has
-used pre-norm. Post-norm is now only found in legacy code and
-historical comparisons.
+## 什么时候发现的
 
-## How they differ step by step
+Pre-norm 是 2019 年由 Google 的研究者在研究深层 Transformer 为什么难训时提出的。他们发现，把归一化的位置换一下，训练在任何深度都能稳定。GPT-3 在 2020 年采用了 pre-norm，之后的模型全都用 pre-norm。Post-norm 现在只出现在老代码和历史对比里。
 
-Let us trace a single token through one block with both
-approaches.
+> 📌 **译注：**这段历史和公开资料有些出入。2019 年系统研究 pre-norm 的代表论文出自东北大学 NiuTrans 团队（Wang 等，《Learning Deep Transformer Models for Machine Translation》），2020 年微软的 Xiong 等人又从理论上分析了它为什么更稳；GPT-2（2019）其实已经用了 pre-norm。另外 BERT 用的是 post-norm，也有 DeepNorm 这类改进版 post-norm 的工作，所以"只出现在老代码里"说得有点绝对。
 
-### Pre-norm (what we use)
+## 一步步看区别
+
+我们拿一个 token，分别用两种方式走一遍一个块。
+
+### Pre-norm（我们用的）
 
 ```
-x = some vector [0.5, -0.3, 0.8, -0.1]
+x = 某个向量 [0.5, -0.3, 0.8, -0.1]
 
-Step 1: norm(x) = [0.6, -0.4, 1.0, -0.1]  (rescaled to be cleaner)
-Step 2: attention(norm(x)) = [0.1, 0.0, -0.2, 0.3]
-Step 3: x + attention = [0.6, -0.3, 0.6, 0.2]
-Step 4: norm(step3_result) = [0.8, -0.4, 0.8, 0.3]
-Step 5: ffn(norm(step4_result)) = [-0.1, 0.2, 0.0, 0.1]
-Step 6: step3_result + ffn = [0.5, -0.1, 0.6, 0.3]
+第 1 步：norm(x) = [0.6, -0.4, 1.0, -0.1]  （重新缩放，更"干净"）
+第 2 步：attention(norm(x)) = [0.1, 0.0, -0.2, 0.3]
+第 3 步：x + attention = [0.6, -0.3, 0.6, 0.2]
+第 4 步：norm(第 3 步结果) = [0.8, -0.4, 0.8, 0.3]
+第 5 步：ffn(第 4 步结果) = [-0.1, 0.2, 0.0, 0.1]
+第 6 步：第 3 步结果 + ffn = [0.5, -0.1, 0.6, 0.3]
 ```
 
-The output [0.5, -0.1, 0.6, 0.3] is similar to the input [0.5,
--0.3, 0.8, -0.1]. The model made small adjustments to a clean
-base.
+> 📌 **译注：**原文第 5 步写成了 `ffn(norm(step4_result))`，多了一次 norm，第 4 步已经归一化过了，这里按 pre-norm 的公式改正。
 
-### Post-norm (original paper)
+输出 [0.5, -0.1, 0.6, 0.3] 和输入 [0.5, -0.3, 0.8, -0.1] 很接近。模型是在一个干净的基础上做小调整。
+
+### Post-norm（原论文）
 
 ```
-x = some vector [0.5, -0.3, 0.8, -0.1]
+x = 某个向量 [0.5, -0.3, 0.8, -0.1]
 
-Step 1: attention(x) = [2.5, -0.1, -1.8, 0.9]  (big outputs)
-Step 2: x + attention = [3.0, -0.4, -1.0, 0.8]
-Step 3: norm(step2_result) = [1.5, -0.2, -0.5, 0.4]  (squashed)
-Step 4: ffn(step3_result) = [-0.8, 1.2, -0.3, 0.7]
-Step 5: step3_result + ffn = [0.7, 1.0, -0.8, 1.1]
-Step 6: norm(step5_result) = [0.4, 0.6, -0.5, 0.7]
+第 1 步：attention(x) = [2.5, -0.1, -1.8, 0.9]  （输出很大）
+第 2 步：x + attention = [3.0, -0.4, -1.0, 0.8]
+第 3 步：norm(第 2 步结果) = [1.5, -0.2, -0.5, 0.4]  （被压扁）
+第 4 步：ffn(第 3 步结果) = [-0.8, 1.2, -0.3, 0.7]
+第 5 步：第 3 步结果 + ffn = [0.7, 1.0, -0.8, 1.1]
+第 6 步：norm(第 5 步结果) = [0.4, 0.6, -0.5, 0.7]
 ```
 
-The output is more different from the input because the
-normalization at each step changes everything. This sounds good
-in theory. More transformation. But in practice the constant
-normalization interferes with gradient flow and makes deep
-networks untrainable.
+输出和输入差得更多，因为每一步的归一化都会把所有东西改一遍。理论上听起来不错，变换更多。但实际上，一直归一化会干扰梯度流动，深层网络就训不动了。
 
-## The gradient argument
+## 梯度的道理
 
-Imagine a network with ninety six layers. Each layer has two
-normalization operations. In post-norm the gradient flows through
-one hundred and ninety two normalization operations on its way
-back to the first layer. Each normalization compresses the
-gradient slightly. After one hundred and ninety two compressions
-the gradient at layer one is effectively zero.
+设想一个 96 层的网络，每层有两次归一化。在 post-norm 里，梯度流回第一层的路上要经过 192 次归一化，每次都把梯度压一点。压了 192 次之后，第一层的梯度基本就是零了。
 
-In pre-norm the residual connections bypass the normalization.
-The gradient flows straight down the residual highway. It never
-passes through normalization on the shortcut path. Only the
-path through the sublayers goes through normalization. The
-shortcut path provides a strong gradient signal to every layer.
+在 pre-norm 里，残差连接绕开了归一化，梯度沿着残差这条高速公路直接往下流，捷径上从不经过归一化，只有穿过子层的那条路才经过归一化。捷径给每一层都提供了很强的梯度信号。
 
-This is why pre-norm is a hard requirement for deep transformers.
-It is not a preference. It is a necessary condition for training
-to work at all beyond a certain depth.
+所以 pre-norm 对深层 Transformer 是硬性要求，不是个人偏好。超过一定深度，没有它训练根本跑不起来。
 
-## What you need to remember
+## 要记住的
 
-Pre-norm normalizes the input before each sublayer. Post-norm
-normalizes the output after each sublayer. Pre-norm enables
-training deep networks because the residual connections bypass
-normalization and preserve the gradient signal. Post-norm
-restricts training to shallow networks because the normalization
-squashes the gradients.
+Pre-norm 在每个子层之前对输入做归一化，post-norm 在每个子层之后对输出做归一化。Pre-norm 能训深层网络，因为残差连接绕开了归一化，梯度信号得以保留。Post-norm 会压扁梯度，只能训浅层网络。
 
-Every modern language model uses pre-norm. If you see post-norm
-in a codebase it is either a bug or a historical artifact. The
-original transformer paper was wrong about this one detail. The
-fix was discovered a year later and has been standard ever since.
+每个现代语言模型都用 pre-norm。如果你在代码里看到 post-norm，要么是 bug，要么是历史遗留。原始 Transformer 论文在这一个细节上做错了，修正办法一年后被发现，从此成了标准做法。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

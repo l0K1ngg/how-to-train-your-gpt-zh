@@ -1,127 +1,88 @@
-# Causal Masking: No Peeking at the Future
+# 因果掩码：不许偷看后面
 
-## What is it
+## 是什么
 
-Causal masking is a rule that prevents every word in a sentence
-from seeing the words that come after it. Given a sentence like
-*The cat sat on the mat* the word *cat* can see *The* but not
-*sat*. The word *sat* can see *The* and *cat* but not *on*. Each
-word lives in the dark about what comes next.
+因果掩码是一条规则：句子里的每个词都看不到它后面的词。比如 *The cat sat on the mat* 这句话，*cat* 能看到 *The*，看不到 *sat*；*sat* 能看到 *The* 和 *cat*，看不到 *on*。每个词对接下来是什么一无所知。
 
-Think of it like reading a book one page at a time. You have read
-pages one through five. Page six is face down on the table. You
-are not allowed to peek. You must guess what happens on page six
-using only what you have already read.
+可以想成一页一页地读书。你读完了第 1 到第 5 页，第 6 页扣在桌上，不许偷看，只能凭已经读过的内容猜第 6 页会发生什么。
 
-This rule seems restrictive. Why not let the model see everything.
-Because the model's entire job is to predict the next word. If
-the model could see the next word it would not need to predict
-it. It would just copy. That is not learning. That is cheating.
+这条规则看起来很束手束脚，为什么不让模型看全部？因为模型的全部任务就是预测下一个词。如果它能看到下一个词，就不用预测了，直接抄就行。那不叫学习，叫作弊。
 
-## Where is it used
+## 用在哪里
 
-The causal mask lives inside the attention layer. Right after the
-attention scores are computed and right before the softmax turns
-them into percentages.
+因果掩码在注意力层里，位置是在算完注意力分数之后、softmax 把分数变成百分比之前。
 
 ```
-Attention scores → Apply causal mask → Softmax → Attention weights
+注意力分数 → 加上因果掩码 → Softmax → 注意力权重
 ```
 
-Every attention layer in every transformer block applies the
-causal mask. For a twelve block model the mask is applied twelve
-times for every sentence. Always the same mask. Always the same
-rule. No peeking at the future.
+每个 Transformer 块里的每个注意力层都会加因果掩码。一个 12 块的模型，每句话要加 12 次。永远是同一个掩码，同一条规则：不许偷看后面。
 
-## Why we need it
+## 为什么需要它
 
-During training the model sees complete sentences. The input is
-*The cat sat on the mat* all at once. Without the causal mask the
-word *cat* could look at *mat* and say *ah the sentence ends with
-mat so cat must be followed by sat*. The model would learn a
-trivial mapping from full sentences to themselves. It would never
-learn to predict. It would only learn to copy.
+训练时模型看到的是完整的句子，*The cat sat on the mat* 一次性全部输入。没有因果掩码的话，*cat* 可以去看 *mat*，然后说"哦，这句话以 mat 结尾，所以 cat 后面一定是 sat"。模型学到的只是把整句话映射回它自己，永远学不会预测，只学会了抄。
 
-With the causal mask the model is forced to earn its predictions.
-At position two it sees *The* and *cat* and must guess *sat*. At
-position three it sees *The cat* and *sat* and must guess *on*.
-The model cannot look ahead for hints. Every prediction is made
-using only the information available at that point in the
-sentence. This is exactly how text generation works in the real
-world. You only know what came before. You never know what comes
-next.
+有了因果掩码，模型的每个预测都得靠真本事。在第 2 个位置，它看到 *The* 和 *cat*，必须猜出 *sat*；在第 3 个位置，它看到 *The cat sat*，必须猜出 *on*。模型没法往后看找提示，每个预测只能用到句子里当前位置之前的信息。这和现实中生成文本的方式完全一样：你只知道前面写了什么，永远不知道后面是什么。
 
-## When was it invented
+## 什么时候发明的
 
-The causal mask was introduced alongside the transformer itself
-in the 2017 paper Attention Is All You Need. It was not an
-afterthought. It was a design requirement. The authors knew that
-language models must be trained autoregressively meaning one word
-at a time from left to right. The causal mask enforces this
-constraint during training so the model behaves correctly during
-generation.
+因果掩码和 Transformer 一起，出现在 2017 年的论文《Attention Is All You Need》里。它不是事后补上的，而是设计上的硬性要求。作者知道语言模型必须自回归地训练，也就是从左到右一次一个词。因果掩码在训练时强制执行这个约束，生成时模型才能正确工作。
 
-## How it works step by step
+## 一步步看它怎么工作
 
-### The attention matrix without a mask
+### 不加掩码的注意力矩阵
 
-For a three word sentence *I love dogs* the model computes an
-attention score between every pair of words. Every word can see
-every other word.
+对于三个词的句子 *I love dogs*，模型会给每一对词算一个注意力分数，每个词都能看到其他所有词。
 
 ```
-Attention scores (no mask):
+注意力分数（不加掩码）：
 
            I       love    dogs
-I         0.42    0.15    0.08     ← I can see love and dogs
-love      0.33    0.51    0.22     ← love can see I and dogs
-dogs      0.19    0.28    0.44     ← dogs can see I and love
+I         0.42    0.15    0.08     ← I 能看到 love 和 dogs
+love      0.33    0.51    0.22     ← love 能看到 I 和 dogs
+dogs      0.19    0.28    0.44     ← dogs 能看到 I 和 love
 ```
 
-This is a fully connected matrix. Every pair of words has a score.
-The model can use information from anywhere in the sentence.
+这是一个全连接的矩阵，每对词都有分数，模型可以用句子里任何位置的信息。
 
-### The attention matrix with a causal mask
+### 加了因果掩码的注意力矩阵
 
-After applying the mask future positions are set to negative
-infinity. After softmax negative infinity becomes exactly zero.
-Those connections are severed.
+加掩码后，未来的位置被设成负无穷。经过 softmax，负无穷正好变成 0，这些连接就被切断了。
 
 ```
-Attention scores (with mask):
+注意力分数（加了掩码）：
 
            I       love    dogs
-I         0.42    -inf    -inf      ← I can only see itself
-love      0.33    0.51    -inf      ← love can see I and itself
-dogs      0.19    0.28    0.44      ← dogs can see all three
+I         0.42    -inf    -inf      ← I 只能看到自己
+love      0.33    0.51    -inf      ← love 能看到 I 和自己
+dogs      0.19    0.28    0.44      ← dogs 能看到全部三个
 ```
 
-After softmax these scores become weights:
+经过 softmax，这些分数变成权重：
 
 ```
-Attention weights (after softmax):
+注意力权重（softmax 之后）：
 
            I       love    dogs
-I         1.00    0.00    0.00      ← 100% on itself
-love      0.46    0.54    0.00      ← split between I and itself
-dogs      0.27    0.30    0.43      ← split among all three
+I         1.00    0.00    0.00      ← 100% 给自己
+love      0.46    0.54    0.00      ← 分给 I 和自己
+dogs      0.30    0.32    0.38      ← 分给全部三个
 ```
 
-The upper right triangle is all zeros. This is the characteristic
-pattern of a causal mask. It is a lower triangular matrix.
+> 📌 **译注：**原文 dogs 这一行写的是 0.27、0.30、0.43，按上面的分数实际算出来是 0.30、0.32、0.38，这里已改正。
 
-### The rule in one line
+右上角的三角全是 0，这就是因果掩码的典型样子：一个下三角矩阵。
+
+### 一句话规则
 
 ```
-Token at position p can only attend to tokens at positions
-0 through p. Token at position p cannot attend to any token
-at position p+1 or beyond.
+位置 p 上的 token 只能关注位置 0 到 p 的 token，
+不能关注位置 p+1 及之后的任何 token。
 ```
 
-## How we implement it
+## 怎么实现
 
-Creating a causal mask is surprisingly simple. PyTorch has a
-function called tril that returns the lower triangle of a matrix.
+生成因果掩码简单得出奇。PyTorch 有个函数叫 tril，返回矩阵的下三角部分。
 
 ```python
 import torch
@@ -131,78 +92,53 @@ mask = torch.tril(torch.ones(seq_len, seq_len))
 
 print(mask)
 
-# Output:
+# 输出：
 # tensor([[1., 0., 0., 0.],
 #         [1., 1., 0., 0.],
 #         [1., 1., 1., 0.],
 #         [1., 1., 1., 1.]])
 ```
 
-That is the entire mask. Four lines of ones and zeros. Ones mean
-visible. Zeros mean hidden.
+这就是整个掩码。四行 1 和 0，1 表示看得见，0 表示看不见。
 
-In the actual attention code we use this mask like so:
+在真正的注意力代码里，这样用这个掩码：
 
 ```python
 def create_causal_mask(seq_len, device):
     mask = torch.tril(torch.ones(seq_len, seq_len, device=device))
     return mask.view(1, 1, seq_len, seq_len)
 
-# Inside attention forward:
+# 在注意力的 forward 里：
 if mask is not None:
     attn_scores = attn_scores.masked_fill(mask == 0, float('-inf'))
 ```
 
-The `masked_fill` operation puts negative infinity wherever the
-mask has a zero. After softmax `e^(-inf)` is zero and those
-positions contribute nothing to the final output.
+`masked_fill` 把掩码里是 0 的地方都填成负无穷。经过 softmax，`e^(-inf)` 等于 0，这些位置对最终输出没有任何贡献。
 
-## What happens during generation
+## 生成文本时会怎样
 
-During training the causal mask prevents cheating. During text
-generation the causal mask is still there but it does less work.
+训练时，因果掩码防止作弊。生成文本时，因果掩码还在，只是活儿少了。
 
-When generating text we start with a prompt like *Once upon a*.
-The model processes these three tokens using the causal mask.
-Token two can see token zero and token one. Token one can see
-only token zero. Normal.
+生成时我们从一个提示开始，比如 *Once upon a*。模型用因果掩码处理这三个 token：第 2 个 token 能看到第 0 个和第 1 个，第 1 个 token 只能看到第 0 个，一切正常。
 
-Then the model predicts the next token. Let us say it predicts
-*time*. We append *time* to the sequence making it *Once upon a
-time*. Now we run the model again on these four tokens. The
-causal mask still applies. The new token *time* can see *Once*
-and *upon* and *a* but it cannot see the next token because the
-next token does not exist yet.
+> 📌 **译注：**这里的"看到"不算它自己。按上面的规则，每个 token 同时也能看到自己。
 
-The causal mask is built into the architecture. It is not a
-training only feature. It is a fundamental constraint that makes
-autoregressive language models possible. Without it we could
-never generate text token by token because the model would keep
-trying to peek at words that have not been written yet.
+然后模型预测下一个 token，假设预测出 *time*。我们把 *time* 接到序列后面，变成 *Once upon a time*，再用这四个 token 跑一次模型。因果掩码照样生效，新 token *time* 能看到 *Once*、*upon* 和 *a*，但看不到下一个 token，因为下一个 token 还不存在。
 
-## What happens without the causal mask
+因果掩码是架构的一部分，不是只在训练时才有的功能。它是让自回归语言模型成立的根本约束。没有它，我们就没法一个 token 一个 token 地生成文本，因为模型会一直想偷看还没写出来的词。
 
-If we removed the causal mask during training the model would
-learn to cheat. Its training loss would be extremely low because
-it can always see the answer. But during generation when future
-tokens do not exist yet the model would be completely lost. It
-would not know how to predict the unknown. Its output would be
-gibberish.
+## 去掉因果掩码会怎样
 
-This is a common failure mode for beginners who build their first
-transformer. The training loss looks fantastic. The generated
-text is nonsense. The causal mask was omitted.
+如果训练时去掉因果掩码，模型会学会作弊。训练损失会低得惊人，因为它总能看到答案。但到了生成的时候，后面的 token 还不存在，模型就彻底懵了，它不知道怎么预测未知的东西，输出的是一堆胡言乱语。
 
-## What you need to remember
+这是新手第一次搭 Transformer 时的常见翻车现场：训练损失好看极了，生成的文本却是乱码，原因就是漏了因果掩码。
 
-The causal mask makes attention a one way street. Words can look
-back but never forward. This forces the model to predict each
-token using only the tokens that came before it. This is exactly
-how text generation works. You write one word at a time. You
-never know what comes next until you write it.
+## 要记住的
 
-The mask is a lower triangular matrix of ones and zeros. Zeros
-become negative infinity in the attention scores. Negative
-infinity becomes zero after softmax. The connections to future
-words are severed. Only the past remains. This simple rule is
-what separates a language model from a text copier.
+因果掩码让注意力变成单行道：词只能往回看，不能往前看。这迫使模型只用前面的 token 来预测每个 token，和生成文本的方式完全一样：你一次写一个词，写出来之前永远不知道下一个是什么。
+
+掩码是一个由 1 和 0 组成的下三角矩阵。0 在注意力分数里变成负无穷，负无穷经过 softmax 变成 0，通往未来词的连接被切断，只剩下过去。正是这条简单的规则，把语言模型和复读机区分开来。
+
+---
+
+<sub>本文译自 [How to Train Your GPT](https://github.com/raiyanyahya/how-to-train-your-gpt)（作者 Raiyan Yahya，MIT 协议）。</sub>

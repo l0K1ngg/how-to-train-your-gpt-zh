@@ -1,8 +1,10 @@
 # 🧠 从零训练你的 GPT（How to Train Your GPT 中文版）
 
-> **中文版说明**：本仓库是在 [raiyanyahya/how-to-train-your-gpt](https://github.com/raiyanyahya/how-to-train-your-gpt)（原作者 Raiyan Yahya，MIT 协议）基础上的中文再创作，基于原仓库 2026-10-26 的版本（`f3db85c`）。除了把全文改写成中文，还针对中文读者和国内环境做了调整和补充，补充内容用「译注」标出。代码保持原样，可以直接运行。欢迎提 issue。
->
-> **再创作**：[l0K1ngg](https://github.com/l0K1ngg) · **B 站**：https://space.bilibili.com/20607571
+> **中文改编版说明**：本仓库基于 [raiyanyahya/how-to-train-your-gpt](https://github.com/raiyanyahya/how-to-train-your-gpt)（原作者 Raiyan Yahya，MIT 协议，基于 2026-10-26 的版本 `f3db85c`）改编：正文译成中文，补了国内能跑起来的配置和说明（用「译注」标出），并新增了下面这些原教程没有的内容。原教程的代码保持原样。改编：[@l0K1ngg](https://github.com/l0K1ngg) · B 站：[space.bilibili.com/20607571](https://space.bilibili.com/20607571)。欢迎提 issue。
+
+> **中文版新增**：
+> - [用中文训练你的 GPT](chinese/README.md)：原教程只能训英文。新增一章，换成中文维基语料和自己训练的中文分词器（每个汉字的 token 数从 GPT-2 的 1.89 降到 0.76），模型代码一行不改，训完能用中文续写
+> - [国内免费 GPU 一键运行](notebooks/modelscope_train_zh.ipynb)：Colab 在国内打不开，这个 notebook 用魔搭社区（ModelScope）的免费 GPU 跑中文训练，不用翻墙
 
 > *一本从零开始、亲手做出世界级语言模型的指南。讲解按 5 岁小孩能听懂的标准来，代码按工程师的标准来写。*
 >
@@ -183,7 +185,7 @@ jupyter notebook notebooks/02_tokenization.ipynb
 
 书中每个概念在 `explanations and examples WIP/` 目录里都有一篇专门的深入讲解，用最浅白的话来写：不堆术语，先打比方再上公式。每篇都讲清楚是什么、用在哪、为什么、什么时候用、怎么用，并配一段能运行的代码。
 
-> 📌 **译注：**这 28 篇专题讲解目前还是英文原文，正在陆续翻译，翻好一篇更新一篇。
+> 📌 **译注：**28 篇专题讲解正在陆续翻译，已完成 13 篇：RoPE、Pre-Norm、因果掩码、余弦预热、梯度裁剪、SwiGLU、RMSNorm、KV Cache、权重共享、AdamW、速查表、采样参数、混合精度，其余暂为英文原文。
 
 最后两篇是故事式长文。《一个 Token 的旅程》带着一句话走完整个模型；《完整的故事》分 22 个部分讲完每个组件。建议读完正文后再看，能把所有内容串起来。
 
@@ -300,7 +302,11 @@ jupyter notebook notebooks/02_tokenization.ipynb
 │   └── 📊 11_glossary.md     ← 技术出处、参数量拆解
 ├── 📓 notebooks/             ← Jupyter 笔记本（每章一个）
 │   ├── 🎨 attention_visualized.ipynb ← 看注意力权重怎么工作
-│   └── ☁️ colab_train.ipynb  ← 在 Colab 上一键云端训练
+│   ├── ☁️ colab_train.ipynb  ← 在 Colab 上一键云端训练
+│   └── 🇨🇳 modelscope_train_zh.ipynb ← 【新增】国内免费 GPU 一键训练中文模型
+├── 🀄 chinese/              ← 【新增】用中文训练你的 GPT
+│   ├── 📄 README.md
+│   └── 🐍 train_chinese.py
 ├── 🎯 fine-tuning/           ← 微调指南：LoRA、QLoRA、数据准备
 │   ├── 📄 README.md
 │   ├── 01_what_is_finetuning.md
@@ -326,5 +332,5 @@ jupyter notebook notebooks/02_tokenization.ipynb
 </p>
 
 <p align="center">
-  <sub>原作：<a href="https://github.com/raiyanyahya/how-to-train-your-gpt">raiyanyahya/how-to-train-your-gpt</a>（MIT 协议） · 中文翻译：<a href="https://github.com/l0K1ngg">@l0K1ngg</a></sub>
+  <sub>原作：<a href="https://github.com/raiyanyahya/how-to-train-your-gpt">raiyanyahya/how-to-train-your-gpt</a>（MIT 协议） · 中文改编：<a href="https://github.com/l0K1ngg">@l0K1ngg</a>（<a href="https://space.bilibili.com/20607571">B 站</a>）</sub>
 </p>
