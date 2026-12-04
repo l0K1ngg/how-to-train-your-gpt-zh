@@ -1,6 +1,8 @@
 # 🧠 从零训练你的 GPT（How to Train Your GPT 中文版）
 
-> **中文版说明**：本仓库是 [raiyanyahya/how-to-train-your-gpt](https://github.com/raiyanyahya/how-to-train-your-gpt) 的中文翻译，原作者 Raiyan Yahya，按 MIT 协议翻译发布。翻译基于原仓库 2026-10-26 的版本（`f3db85c`）。代码保持原样，只翻译注释和说明文字；为国内读者补充的内容用「译注」标出。欢迎提 issue 指出翻译问题。
+> **中文版说明**：本仓库是在 [raiyanyahya/how-to-train-your-gpt](https://github.com/raiyanyahya/how-to-train-your-gpt)（原作者 Raiyan Yahya，MIT 协议）基础上的中文再创作，基于原仓库 2026-10-26 的版本（`f3db85c`）。除了把全文改写成中文，还针对中文读者和国内环境做了调整和补充，补充内容用「译注」标出。代码保持原样，可以直接运行。欢迎提 issue。
+>
+> **再创作**：[l0K1ngg](https://github.com/l0K1ngg) · **B 站**：https://space.bilibili.com/20607571
 
 > *一本从零开始、亲手做出世界级语言模型的指南。讲解按 5 岁小孩能听懂的标准来，代码按工程师的标准来写。*
 >
