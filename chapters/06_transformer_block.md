@@ -298,18 +298,24 @@ class TransformerBlock(nn.Module):
 
 ## 架构图
 
+图中 `batch_size` 是一批序列的数量，`seq_len` 是每条序列的长度。两次残差相加的张量形状相同。SwiGLU 内部只改变最后一维：`w1` 和 `w2` 都投影到 `hidden_dim`，逐元素相乘后再由 `w3` 投影回 `d_model`。
+
 ```mermaid
 graph TD
-    IN["输入：batch x seq x 768"] --> N1["RMSNorm<br/>（把输入调到合适的尺度）"]
-    N1 --> ATT["多头注意力<br/>+ RoPE + 因果掩码<br/>（「和其他 token 对话」）"]
+    IN["输入 x<br/>(batch_size, seq_len, d_model)"] --> N1["norm1（RMSNorm）<br/>(batch_size, seq_len, d_model)"]
+    N1 --> ATT["attention（多头自注意力）<br/>(batch_size, seq_len, d_model)"]
     ATT --> PLUS1(("+"))
     IN --> PLUS1
-    PLUS1 --> MID["输出：带上下文<br/>（每个 token 都「知道」了其他 token）"]
-    MID --> N2["RMSNorm<br/>（为 FFN 做准备）"]
-    N2 --> FFN["SwiGLU FFN<br/>768 → 3072 → 768<br/>（「想想刚才听到的」）"]
+    PLUS1 --> MID["注意力残差后的 x<br/>(batch_size, seq_len, d_model)"]
+    MID --> N2["norm2（RMSNorm）<br/>(batch_size, seq_len, d_model)"]
+    N2 --> W1["SiLU(w1(x))<br/>(batch_size, seq_len, hidden_dim)"]
+    N2 --> W2["w2(x)<br/>(batch_size, seq_len, hidden_dim)"]
+    W1 --> MUL["逐元素相乘<br/>(batch_size, seq_len, hidden_dim)"]
+    W2 --> MUL
+    MUL --> FFN["w3<br/>(batch_size, seq_len, d_model)"]
     FFN --> PLUS2(("+"))
     MID --> PLUS2
-    PLUS2 --> OUT["输出：batch x seq x 768<br/>（带上下文 + 处理过）"]
+    PLUS2 --> OUT["输出 x<br/>(batch_size, seq_len, d_model)"]
 
     style IN fill:#1565c0,stroke:#0d47a1,color:#ffffff
     style OUT fill:#2e7d32,stroke:#1b5e20,color:#ffffff
